@@ -38,6 +38,11 @@ export interface MangaListResponse {
     chapter: string;
     view: string;
     description: string;
+    author?: string;
+    year?: number | null;
+    status?: string;
+    updated?: string;
+    genres?: string[];
   }>;
   metaData: {
     totalStories?: number;

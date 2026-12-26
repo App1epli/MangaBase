@@ -493,7 +493,7 @@ export class MangaStoreService {
     for (let index = 0; index < response.mangaList.length; index += 1) {
       const detail = details[index];
 
-      if (detail) {
+      if (detail && !response.mangaList[index].genres) {
         nextDetailCache[response.mangaList[index].id] = detail;
       }
     }
@@ -511,6 +511,10 @@ export class MangaStoreService {
   ): Promise<Array<MangaDetailResponse | null>> {
     if (!mangaList.length) {
       return Promise.resolve([]);
+    }
+
+    if (mangaList.every((item) => Array.isArray(item.genres))) {
+      return Promise.resolve(mangaList.map((item) => this.summaryAsDetail(item)));
     }
 
     const detailRequests = mangaList.map((item) =>
@@ -534,6 +538,21 @@ export class MangaStoreService {
     );
 
     return firstValueFrom(forkJoin(detailRequests));
+  }
+
+  private summaryAsDetail(item: MangaListResponse['mangaList'][number]): MangaDetailResponse {
+    return {
+      imageUrl: item.image,
+      name: item.title,
+      author: item.author || 'Unknown author',
+      description: item.description,
+      year: item.year ?? null,
+      status: item.status || 'Unknown',
+      updated: item.updated || 'Unknown update date',
+      view: item.view,
+      genres: item.genres ?? [],
+      chapterList: []
+    };
   }
 
   private upsertMangaFromDetail(id: string, detail: MangaDetailResponse): void {

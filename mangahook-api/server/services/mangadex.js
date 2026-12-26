@@ -322,7 +322,12 @@ const mapListItem = (manga, statistics = {}) => {
         title: getTitle(attributes),
         chapter: attributes.lastChapter ? `Chapter ${attributes.lastChapter}` : "Latest update",
         view: formatCompactNumber(statistics.follows),
-        description: getDescription(attributes)
+        description: getDescription(attributes),
+        author: getAuthorName(manga),
+        year: attributes.year || null,
+        status: capitalize(attributes.status || "unknown"),
+        updated: formatDate(attributes.updatedAt),
+        genres: (attributes.tags || []).map(getTagName).filter(Boolean)
     }
 }
 
