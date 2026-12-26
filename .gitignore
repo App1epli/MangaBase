@@ -1,0 +1,13 @@
+.DS_Store
+*.log
+
+# local agent skills — not part of the project
+.skills/
+
+# dependencies and build output
+node_modules/
+manga-catalogue/dist/
+manga-catalogue/.angular/
+
+# vercel
+.vercel
