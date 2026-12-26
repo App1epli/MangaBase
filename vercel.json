@@ -16,7 +16,7 @@
   ],
   "rewrites": [
     { "source": "/api/mangahook/:path*", "destination": "/api/mangahook?path=:path*" },
-    { "source": "/((?!api/).*)", "destination": "/index.csr.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.csr" }
   ],
   "headers": [
     {
