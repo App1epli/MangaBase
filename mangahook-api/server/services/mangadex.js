@@ -110,7 +110,7 @@ const getTitle = (attributes = {}) => {
 
 const getDescription = (attributes = {}) => {
     const text = normalizeWhitespace(getLocalizedText(attributes.description))
-    return text || "No description provided by MangaHook."
+    return text || ""
 }
 
 const getRelationship = (entity = {}, type) =>

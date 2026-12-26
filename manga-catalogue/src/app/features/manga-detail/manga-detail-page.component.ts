@@ -12,570 +12,573 @@ const CHAPTER_PAGE_SIZE = 30;
   standalone: true,
   imports: [RouterLink],
   template: `
-    <section class="detail-page">
-      @if (resolvedTitle(); as title) {
-        <section class="detail-hero">
-          <div class="poster-column">
-            <div class="poster-shell">
-              <img class="content-image" [src]="resolvedImage()" [alt]="title" loading="eager" />
+    @if (manga() || detail()) {
+      <section class="hero card">
+        <img class="hero-backdrop" [src]="resolvedImage()" alt="" aria-hidden="true" />
+
+        <div class="cover">
+          <img class="content-image" [src]="resolvedImage()" [alt]="'Обложка: ' + resolvedTitle()" />
+        </div>
+
+        <div class="hero-copy">
+          <p class="eyebrow">{{ statusLabel() }}</p>
+          <h1 [class.is-long]="resolvedTitle().length > 70">{{ resolvedTitle() }}</h1>
+          <p class="author">{{ resolvedAuthor() }}</p>
+
+          <dl class="stats">
+            <div>
+              <dt>Рейтинг</dt>
+              <dd class="tabular">
+                <svg class="icon star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
+                {{ computedRating() }}
+              </dd>
             </div>
+            <div><dt>Год</dt><dd class="tabular">{{ resolvedYear() }}</dd></div>
+            <div><dt>Глав</dt><dd class="tabular">{{ resolvedChapters() }}</dd></div>
+            <div><dt>Обновлено</dt><dd class="tabular">{{ resolvedUpdated() }}</dd></div>
+          </dl>
 
-            <div class="utility-card">
-              <div class="utility-head">
-                <p class="eyebrow">Утилиты</p>
-                <h2>Ваши действия</h2>
-              </div>
+          <div class="actions">
+            @if (primaryReadTarget(); as target) {
+              <a class="btn btn-accent" [routerLink]="['/read', mangaId, target.chapterId]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 21.5V5.5" /></svg>
+                {{ target.label }}
+              </a>
+            } @else if (!detail() && !store.detailErrors()[mangaId]) {
+              <span class="btn" aria-disabled="true">Загружаем главы…</span>
+            }
 
-              @if (store.isAuthenticated()) {
-                <button type="button" class="utility-button pressable" (click)="toggleFavorite()">
-                  {{ store.isFavorite(mangaId) ? 'Убрать из избранного' : 'Добавить в избранное' }}
-                </button>
-
-                <div class="rating-tools">
-                  <span>Мой рейтинг</span>
-                  <div class="rating-row">
-                    @for (star of ratingScale; track star) {
-                      <button
-                        type="button"
-                        class="rating-chip pressable"
-                        [class.is-active]="store.getUserRating(mangaId) >= star"
-                        [attr.aria-pressed]="store.getUserRating(mangaId) === star"
-                        [attr.aria-label]="'Оценить на ' + star + ' из 5'"
-                        (click)="setRating(star)"
-                      >
-                        {{ star }}
-                      </button>
-                    }
-                  </div>
-                  <small>Выставлено: {{ store.getUserRating(mangaId) || 'нет' }}</small>
-                </div>
-              } @else {
-                <p class="utility-copy">
-                  Чтобы оценивать тайтлы и добавлять их в избранное, сначала войдите в аккаунт.
-                </p>
-                <a class="utility-button login-link" routerLink="/login">Перейти ко входу</a>
+            @if (latestChapter(); as latest) {
+              @if (latest.id !== primaryReadTarget()?.chapterId) {
+                <a class="btn" [routerLink]="['/read', mangaId, latest.id]">Новая глава</a>
               }
+            }
 
-              @if (utilityMessage()) {
-                <p class="utility-note" role="status">{{ utilityMessage() }}</p>
-              }
-            </div>
+            <button
+              type="button"
+              class="btn btn-icon"
+              [attr.aria-pressed]="store.isFavorite(mangaId)"
+              [attr.aria-label]="store.isFavorite(mangaId) ? 'Убрать из избранного' : 'Добавить в избранное'"
+              (click)="toggleFavorite()"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" [class.filled]="store.isFavorite(mangaId)"><path d="M6 3.5h12v17l-6-4-6 4z" /></svg>
+            </button>
           </div>
 
-          <div class="content-column">
-            <div class="headline-block">
-              <p class="eyebrow">Страница тайтла</p>
-              <h1>{{ title }}</h1>
-              <p class="summary">{{ resolvedSynopsis() }}</p>
+          @if (primaryReadTarget()?.hint) {
+            <p class="hint tabular">{{ primaryReadTarget()!.hint }}</p>
+          }
+          @if (utilityMessage()) {
+            <p class="hint" role="status">{{ utilityMessage() }}</p>
+          }
+        </div>
+      </section>
 
-              <div class="read-actions">
-                @if (primaryReadTarget(); as target) {
-                  <a class="read-button pressable" [routerLink]="['/read', mangaId, target.chapterId]">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 21.5V5.5" /></svg>
-                    <span>{{ target.label }}</span>
-                  </a>
-                  @if (target.hint) {
-                    <span class="read-hint">{{ target.hint }}</span>
-                  }
-                } @else if (detail()) {
-                  <span class="read-hint">Для этого тайтла пока нет глав, доступных для чтения.</span>
-                } @else {
-                  <span class="read-hint">Загружаем список глав…</span>
-                }
-
-                @if (latestChapter(); as latest) {
-                  @if (latest.id !== primaryReadTarget()?.chapterId) {
-                    <a class="ghost-read pressable" [routerLink]="['/read', mangaId, latest.id]">Новая глава</a>
-                  }
-                }
-              </div>
-            </div>
-
-            <div class="stats-grid">
-              <article>
-                <span>Автор</span>
-                <strong>{{ resolvedAuthor() }}</strong>
-              </article>
-              <article>
-                <span>Год</span>
-                <strong>{{ resolvedYear() }}</strong>
-              </article>
-              <article>
-                <span>Рейтинг</span>
-                <strong>{{ computedRating() }}</strong>
-              </article>
-              <article>
-                <span>Статус</span>
-                <strong>{{ resolvedStatus() }}</strong>
-              </article>
-              <article>
-                <span>Глав</span>
-                <strong>{{ resolvedChapters() }}</strong>
-              </article>
-              <article>
-                <span>Обновлено</span>
-                <strong>{{ resolvedUpdated() }}</strong>
-              </article>
-            </div>
-
-            <section class="info-panel">
-              <div class="section-head">
-                <div>
-                  <p class="eyebrow">Жанры</p>
-                  <h2>Теги и направление</h2>
-                </div>
-              </div>
-
-              <div class="genre-cloud">
+      <div class="layout">
+        <div class="main">
+          <section class="card panel" aria-labelledby="about-title">
+            <h2 id="about-title">О тайтле</h2>
+            <p class="synopsis">{{ resolvedSynopsis() }}</p>
+            @if (resolvedGenres().length) {
+              <div class="genres">
                 @for (genre of resolvedGenres(); track genre) {
-                  <a [routerLink]="['/app/catalog']" [queryParams]="{ genre }">{{ genre }}</a>
+                  <a class="chip" routerLink="/app/catalog" [queryParams]="{ genre }">{{ genre }}</a>
                 }
               </div>
-            </section>
+            }
+          </section>
 
-            <section class="info-panel">
-              <div class="section-head chapters-head">
-                <div>
-                  <p class="eyebrow">Главы</p>
-                  <h2>Читать онлайн</h2>
-                </div>
-                <span class="chapter-count">{{ readCount() }} из {{ allChapters().length }} прочитано</span>
-              </div>
+          <section class="card panel" aria-labelledby="chapters-title">
+            <div class="chapters-head">
+              <h2 id="chapters-title">Главы</h2>
+              <span class="muted tabular">{{ readCount() }} из {{ allChapters().length }} прочитано</span>
+            </div>
 
-              @if (allChapters().length) {
-                <div class="chapter-tools">
-                  <label class="chapter-search">
-                    <span class="sr-only">Найти главу</span>
-                    <input
-                      type="search"
-                      placeholder="Номер или название главы"
-                      [value]="chapterQuery()"
-                      (input)="onChapterQuery($event)"
-                    />
-                  </label>
-                  <button type="button" class="sort-button pressable" (click)="toggleChapterOrder()">
-                    {{ newestFirst() ? 'Сначала новые' : 'Сначала старые' }}
-                  </button>
-                </div>
-              }
-
-              <ol class="chapter-stack">
-                @for (chapter of visibleChapters(); track chapter.id) {
-                  <li>
-                    <a
-                      class="chapter-card pressable"
-                      [class.is-read]="isRead(chapter.id)"
-                      [class.is-current]="chapter.id === progress()?.chapterId"
-                      [routerLink]="['/read', mangaId, chapter.id]"
-                    >
-                      <div>
-                        <strong>{{ chapter.name }}</strong>
-                        <p>{{ chapter.createdAt }} · {{ chapter.view }}</p>
-                      </div>
-                      @if (chapter.id === progress()?.chapterId) {
-                        <span class="chapter-state current">Читаете · стр. {{ progress()!.page }}</span>
-                      } @else if (isRead(chapter.id)) {
-                        <span class="chapter-state read">
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
-                          Прочитано
-                        </span>
-                      }
-                    </a>
-                  </li>
-                } @empty {
-                  <li class="chapter-card empty-card">
-                    <div>
-                      @if (!detail()) {
-                        <strong>Список глав ещё загружается</strong>
-                        <p>Подождите пару секунд.</p>
-                      } @else if (chapterQuery()) {
-                        <strong>Глав по запросу «{{ chapterQuery() }}» нет</strong>
-                        <p>Попробуйте другой номер или очистите поиск.</p>
-                      } @else {
-                        <strong>Глав для чтения пока нет</strong>
-                        <p>Источник не отдал ни одной главы с изображениями.</p>
-                      }
-                    </div>
-                  </li>
-                }
-              </ol>
-
-              @if (hiddenChapterCount() > 0) {
-                <button type="button" class="show-more pressable" (click)="showMoreChapters()">
-                  Показать ещё {{ Math.min(hiddenChapterCount(), chapterPageSize) }} из {{ hiddenChapterCount() }}
+            @if (allChapters().length) {
+              <div class="chapter-tools">
+                <label class="sr-only" for="chapter-search">Найти главу</label>
+                <input
+                  id="chapter-search"
+                  class="input"
+                  type="search"
+                  placeholder="Номер или название"
+                  [value]="chapterQuery()"
+                  (input)="onChapterQuery($event)"
+                />
+                <button type="button" class="btn" (click)="toggleChapterOrder()">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" /></svg>
+                  {{ newestFirst() ? 'Сначала новые' : 'Сначала старые' }}
                 </button>
+              </div>
+            }
+
+            <ol class="chapter-list">
+              @for (chapter of visibleChapters(); track chapter.id) {
+                <li>
+                  <a
+                    class="chapter-row"
+                    [class.is-read]="isRead(chapter.id)"
+                    [class.is-current]="chapter.id === progress()?.chapterId"
+                    [routerLink]="['/read', mangaId, chapter.id]"
+                  >
+                    <span class="chapter-name">{{ chapter.name }}</span>
+                    <span class="chapter-meta tabular">{{ chapter.createdAt }}</span>
+                    @if (chapter.id === progress()?.chapterId) {
+                      <span class="chapter-state current">Стр. {{ progress()!.page }}</span>
+                    } @else if (isRead(chapter.id)) {
+                      <span class="chapter-state">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+                        Прочитано
+                      </span>
+                    } @else {
+                      <span class="chapter-state"></span>
+                    }
+                  </a>
+                </li>
+              } @empty {
+                <li class="chapter-empty">
+                  @if (store.detailErrors()[mangaId]) {
+                    <strong>Список глав не загрузился</strong>
+                    <p class="muted">Источник не ответил. Проверьте подключение.</p>
+                    <button type="button" class="btn btn-sm retry" (click)="retry()">Повторить</button>
+                  } @else if (!detail()) {
+                    @for (i of [1, 2, 3, 4]; track i) {
+                      <div class="skeleton row-skeleton" aria-hidden="true"></div>
+                    }
+                  } @else if (chapterQuery()) {
+                    <strong>Нет глав по запросу «{{ chapterQuery() }}»</strong>
+                    <p class="muted">Попробуйте другой номер или очистите поиск.</p>
+                  } @else {
+                    <strong>Глав для чтения пока нет</strong>
+                    <p class="muted">Источник не отдал ни одной главы с изображениями.</p>
+                  }
+                </li>
               }
-            </section>
-          </div>
-        </section>
-      }
-    </section>
+            </ol>
+
+            @if (hiddenChapterCount() > 0) {
+              <button type="button" class="btn btn-block more" (click)="showMoreChapters()">
+                Показать ещё {{ Math.min(hiddenChapterCount(), chapterPageSize) }} из {{ hiddenChapterCount() }}
+              </button>
+            }
+          </section>
+        </div>
+
+        <aside class="side">
+          <section class="card panel" aria-labelledby="rate-title">
+            <h2 id="rate-title">Ваша оценка</h2>
+            @if (store.isAuthenticated()) {
+              <div class="rating-row" role="group" aria-label="Оценка от 1 до 5">
+                @for (star of ratingScale; track star) {
+                  <button
+                    type="button"
+                    class="rate"
+                    [class.is-on]="store.getUserRating(mangaId) >= star"
+                    [attr.aria-pressed]="store.getUserRating(mangaId) === star"
+                    [attr.aria-label]="'Оценить на ' + star + ' из 5'"
+                    (click)="setRating(star)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
+                  </button>
+                }
+              </div>
+              <p class="muted tabular">{{ store.getUserRating(mangaId) ? 'Ваша оценка: ' + store.getUserRating(mangaId) + ' из 5' : 'Вы ещё не оценили этот тайтл' }}</p>
+            } @else {
+              <p class="muted">Войдите, чтобы ставить оценки и добавлять тайтлы в избранное.</p>
+              <a class="btn btn-block" routerLink="/login">Войти</a>
+            }
+          </section>
+        </aside>
+      </div>
+    } @else if (store.detailErrors()[mangaId]) {
+      <section class="card state">
+        <h1>Тайтл не загрузился</h1>
+        <p>Источник не ответил. Проверьте подключение и попробуйте ещё раз.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-accent" (click)="retry()">Повторить</button>
+          <a class="btn" routerLink="/app/catalog">В каталог</a>
+        </div>
+      </section>
+    } @else {
+      <div class="loading" aria-hidden="true">
+        <div class="skeleton" style="height: 22rem; border-radius: var(--radius-xl)"></div>
+        <div class="skeleton" style="height: 14rem; border-radius: var(--radius-xl)"></div>
+      </div>
+      <p class="sr-only" role="status">Загружаем тайтл…</p>
+    }
   `,
   styles: [
     `
-      .detail-page {
+      :host {
         display: grid;
-      }
-
-      .detail-hero,
-      .info-panel,
-      .utility-card {
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(18, 20, 25, 0.92);
-        box-shadow: 0 24px 56px rgba(0, 0, 0, 0.28);
-      }
-
-      .detail-hero {
-        display: grid;
-        grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr);
         gap: 1.25rem;
-        padding: 1.35rem;
-        border-radius: 30px;
       }
 
-      .poster-column,
-      .content-column {
+      .hero {
+        position: relative;
         display: grid;
-        gap: 1rem;
-        align-content: start;
-      }
-
-      .poster-shell {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: clamp(1.25rem, 3vw, 2.5rem);
+        padding: clamp(1.25rem, 3vw, 2.25rem);
         overflow: hidden;
-        border-radius: 24px;
-        aspect-ratio: 0.72;
-        background: rgba(255, 255, 255, 0.04);
+        isolation: isolate;
       }
 
-      .poster-shell img {
-        width: 100%;
-        height: 100%;
+      .hero-backdrop {
+        position: absolute;
+        inset: -10%;
+        z-index: -2;
+        width: 120%;
+        height: 120%;
         object-fit: cover;
+        filter: blur(56px) saturate(130%);
+        opacity: 0.4;
       }
 
-      .utility-card,
-      .info-panel {
-        padding: 1.2rem;
-        border-radius: 24px;
+      .hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(in oklab 180deg, rgb(19 16 14 / 0.35), var(--color-bg-surface) 85%);
       }
 
-      .eyebrow {
-        margin: 0;
-        font-size: 0.78rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(246, 247, 251, 0.56);
+      .cover {
+        align-self: start;
+        width: clamp(10rem, 18vw, 14.5rem);
+        border-radius: var(--radius-lg);
+        box-shadow: 0 24px 48px rgb(0 0 0 / 0.5);
       }
 
-      .headline-block,
-      .utility-head {
+      .cover img {
+        width: 100%;
+        aspect-ratio: 5 / 7;
+        object-fit: cover;
+        border-radius: inherit;
+      }
+
+      .hero-copy {
         display: grid;
-        gap: 0.45rem;
-      }
-
-      h1,
-      h2,
-      p {
-        margin: 0;
+        align-content: end;
+        gap: 0.75rem;
+        min-width: 0;
       }
 
       h1 {
-        font-size: clamp(2.4rem, 5vw, 4.2rem);
-        line-height: 0.95;
+        font-size: clamp(1.6rem, 3.2vw, 2.5rem);
+        overflow-wrap: anywhere;
       }
 
-      h2 {
-        font-size: 1.5rem;
+      h1.is-long {
+        font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+        line-height: 1.2;
       }
 
-      .summary,
-      .utility-copy,
-      .utility-note,
-      .chapter-card p {
-        color: rgba(246, 247, 251, 0.68);
-        line-height: 1.65;
+      .author {
+        color: var(--color-text-secondary);
+        font-weight: 600;
       }
 
-      .stats-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 0.9rem;
-      }
-
-      .stats-grid article,
-      .chapter-card {
-        padding: 0.95rem 1rem;
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.04);
-      }
-
-      .stats-grid span {
-        display: block;
-        margin-bottom: 0.35rem;
-        color: rgba(246, 247, 251, 0.58);
-        font-size: 0.88rem;
-      }
-
-      .stats-grid strong {
-        font-size: 1.05rem;
-      }
-
-      .section-head {
-        margin-bottom: 1rem;
-      }
-
-      .genre-cloud {
+      .stats {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.75rem;
+        gap: 0.75rem 2rem;
+        margin: 0.5rem 0 0;
       }
 
-      .genre-cloud a,
-      .utility-button,
-      .login-link {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 2.85rem;
-        padding: 0 1rem;
-        border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(255, 255, 255, 0.04);
-        color: #ffffff;
-        text-decoration: none;
+      .stats div {
+        display: grid;
+        gap: 0.15rem;
+      }
+
+      .stats dt {
+        color: var(--color-text-tertiary);
+        font-size: 0.75rem;
         font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
       }
 
-      .utility-button {
-        width: 100%;
-        border: 0;
-        background: var(--accent-gradient);
-        box-shadow: var(--shadow-accent);
-      }
-
-      .login-link {
-        background: var(--accent-gradient);
-        box-shadow: var(--shadow-accent);
-      }
-
-      .rating-tools {
-        display: grid;
-        gap: 0.75rem;
-      }
-
-      .rating-tools span,
-      .rating-tools small {
-        color: rgba(246, 247, 251, 0.68);
-      }
-
-      .rating-row {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 0.5rem;
-      }
-
-      .rating-chip {
-        min-height: 2.8rem;
-        border-radius: 16px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(255, 255, 255, 0.04);
-        color: #ffffff;
+      .stats dd {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        margin: 0;
+        font-size: 1.05rem;
         font-weight: 800;
       }
 
-      .rating-chip.is-active {
-        background: rgba(79, 140, 255, 0.22);
-        border-color: rgba(79, 140, 255, 0.42);
+      .star {
+        fill: var(--color-accent-solid);
+        stroke: none;
       }
 
-      .read-actions {
+      .actions {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        gap: 0.75rem;
+        gap: 0.6rem;
         margin-top: 0.5rem;
       }
 
-      .read-actions svg,
-      .chapter-state svg {
-        width: 1.2rem;
-        height: 1.2rem;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 2;
-        stroke-linecap: round;
-        stroke-linejoin: round;
+      .btn-icon svg.filled {
+        fill: var(--color-accent-solid);
+        stroke: var(--color-accent-solid);
       }
 
-      .read-button,
-      .ghost-read {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.55rem;
-        min-height: 3.1rem;
-        padding: 0 1.25rem;
-        border: 1px solid transparent;
-        border-radius: 999px;
-        color: #ffffff;
-        text-decoration: none;
-        font-weight: 800;
+      .btn-icon[aria-pressed='true'] {
+        background: var(--color-accent-subtle);
       }
 
-      .read-button {
-        padding-inline-start: 1.1rem;
-        background: var(--accent-gradient);
-        box-shadow: var(--shadow-accent);
+      .hint {
+        color: var(--color-text-tertiary);
+        font-size: 0.9rem;
+        font-weight: 600;
       }
 
-      .ghost-read {
-        background: var(--surface-raised);
-        box-shadow: var(--shadow-border);
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 20rem;
+        gap: 1.25rem;
+        align-items: start;
       }
 
-      .read-hint {
-        color: var(--text-muted);
+      .main,
+      .side {
+        display: grid;
+        gap: 1.25rem;
+      }
+
+      .side {
+        position: sticky;
+        top: calc(var(--header-height) + 1rem);
+      }
+
+      .panel {
+        display: grid;
+        gap: 1rem;
+        padding: 1.5rem;
+      }
+
+      .panel h2 {
+        font-size: 1.15rem;
+      }
+
+      .synopsis {
+        max-width: 70ch;
+        color: var(--color-text-secondary);
+        line-height: 1.7;
+      }
+
+      .genres {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
       }
 
       .chapters-head {
         display: flex;
-        align-items: flex-end;
+        align-items: baseline;
         justify-content: space-between;
         gap: 1rem;
         flex-wrap: wrap;
       }
 
-      .chapter-count {
-        color: var(--text-muted);
-        font-variant-numeric: tabular-nums;
+      .chapters-head span {
+        font-size: 0.9rem;
+        font-weight: 600;
       }
 
       .chapter-tools {
         display: flex;
-        gap: 0.65rem;
-        margin-bottom: 0.9rem;
-      }
-
-      .chapter-search {
-        flex: 1;
-      }
-
-      .chapter-search input {
-        width: 100%;
-        min-height: 2.85rem;
-        padding: 0 1rem;
-        border: 1px solid var(--line-strong);
-        border-radius: 14px;
-        background: var(--surface-raised);
-        color: var(--text-main);
-      }
-
-      .chapter-search input::placeholder {
-        color: var(--text-muted);
-      }
-
-      .sort-button,
-      .show-more {
-        min-height: 2.85rem;
-        padding: 0 1rem;
-        border: 1px solid transparent;
-        border-radius: 14px;
-        background: var(--surface-raised);
-        box-shadow: var(--shadow-border);
-        color: var(--text-main);
-        font-weight: 700;
-        white-space: nowrap;
-      }
-
-      .show-more {
-        width: 100%;
-        margin-top: 0.75rem;
-      }
-
-      .chapter-stack {
-        display: grid;
         gap: 0.5rem;
+      }
+
+      .chapter-list {
+        display: grid;
         margin: 0;
         padding: 0;
         list-style: none;
       }
 
-      .chapter-card {
-        display: flex;
+      .chapter-list li + li {
+        border-top: 1px solid var(--color-separator);
+      }
+
+      .chapter-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto 7.5rem;
         align-items: center;
-        justify-content: space-between;
         gap: 1rem;
+        min-height: 3.25rem;
+        padding: 0 0.75rem;
+        margin: 0 -0.75rem;
+        border-radius: var(--radius-md);
         color: inherit;
         text-decoration: none;
-        border: 1px solid transparent;
+        transition-property: background-color;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: ease-out;
       }
 
-      .chapter-card strong {
-        display: block;
-        margin-bottom: 0.25rem;
+      .chapter-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 700;
       }
 
-      .chapter-card.is-read strong {
-        color: var(--text-muted);
+      .chapter-row.is-read .chapter-name {
+        color: var(--color-text-tertiary);
+        font-weight: 600;
       }
 
-      .chapter-card.is-current {
-        background: var(--accent-soft);
-        box-shadow: 0 0 0 1px var(--accent-line);
+      .chapter-meta {
+        color: var(--color-text-tertiary);
+        font-size: 0.85rem;
       }
 
       .chapter-state {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        color: var(--text-muted);
+        justify-content: flex-end;
+        gap: 0.3rem;
+        color: var(--color-text-tertiary);
+        font-size: 0.85rem;
         font-weight: 700;
-        font-size: 0.88rem;
-        white-space: nowrap;
+      }
+
+      .chapter-state svg {
+        width: 1rem;
+        height: 1rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
 
       .chapter-state.current {
-        color: var(--text-main);
+        color: var(--color-accent-text);
+      }
+
+      .chapter-row.is-current {
+        background: var(--color-accent-subtle);
       }
 
       @media (hover: hover) {
-        a.chapter-card:hover,
-        .sort-button:hover,
-        .show-more:hover,
-        .ghost-read:hover,
-        .genre-cloud a:hover {
-          background: var(--surface-raised-hover);
-          box-shadow: var(--shadow-border-hover);
+        .chapter-row:hover {
+          background: var(--color-bg-raised);
         }
 
-        a.chapter-card.is-current:hover {
-          background: rgba(79, 140, 255, 0.24);
-          box-shadow: 0 0 0 1px var(--accent-line);
+        .chapter-row.is-current:hover {
+          background: var(--color-accent-subtle-hover);
         }
       }
 
-      .empty-card {
-        justify-content: flex-start;
+      .chapter-empty {
+        display: grid;
+        gap: 0.5rem;
+        padding: 0.5rem 0;
       }
 
-      @media (max-width: 980px) {
-        .detail-hero {
+      .retry {
+        justify-self: start;
+        margin-top: 0.25rem;
+      }
+
+      .row-skeleton {
+        height: 2.5rem;
+      }
+
+      .more {
+        margin-top: 0.25rem;
+      }
+
+      .rating-row {
+        display: flex;
+        gap: 0.25rem;
+      }
+
+      .rate {
+        display: grid;
+        place-items: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        border: 0;
+        border-radius: var(--radius-md);
+        background: transparent;
+        color: var(--color-border-strong);
+        transition-property: color, scale, background-color;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: ease-out;
+      }
+
+      .rate:active {
+        scale: 0.96;
+      }
+
+      .rate svg {
+        width: 1.6rem;
+        height: 1.6rem;
+        fill: currentColor;
+      }
+
+      .rate.is-on {
+        color: var(--color-accent-solid);
+      }
+
+      @media (hover: hover) {
+        .rate:hover {
+          background: var(--color-bg-raised);
+        }
+      }
+
+      .state {
+        display: grid;
+        justify-items: start;
+        gap: 1rem;
+        padding: 2.5rem;
+      }
+
+      .state h1 {
+        font-size: 1.6rem;
+      }
+
+      .state p {
+        color: var(--color-text-secondary);
+      }
+
+      .loading {
+        display: grid;
+        gap: 1.25rem;
+      }
+
+      @media (max-width: 1024px) {
+        .layout {
           grid-template-columns: 1fr;
         }
 
-        .poster-column {
-          grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
-          align-items: start;
+        .side {
+          position: static;
         }
       }
 
-      @media (max-width: 720px) {
-        .poster-column {
+      @media (max-width: 640px) {
+        .hero {
           grid-template-columns: 1fr;
         }
 
-        .rating-row {
-          grid-template-columns: repeat(5, minmax(2.5rem, 1fr));
+        .cover {
+          width: 9rem;
+        }
+
+        .chapter-row {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        .chapter-meta {
+          display: none;
         }
       }
     `
@@ -655,7 +658,22 @@ export class MangaDetailPageComponent implements OnInit {
   }
 
   resolvedAuthor(): string {
-    return this.manga()?.author || this.detail()?.author || 'Unknown author';
+    return this.manga()?.author || this.detail()?.author || 'Автор не указан';
+  }
+
+  statusLabel(): string {
+    const status = (this.detail()?.status || '').toLowerCase();
+    const labels: Record<string, string> = {
+      ongoing: 'Выходит',
+      completed: 'Завершён',
+      hiatus: 'Перерыв',
+      cancelled: 'Заброшен'
+    };
+    return labels[status] ?? 'Манга';
+  }
+
+  retry(): void {
+    this.store.ensureMangaDetail(this.mangaId);
   }
 
   resolvedYear(): string {
@@ -664,16 +682,16 @@ export class MangaDetailPageComponent implements OnInit {
   }
 
   resolvedStatus(): string {
-    return this.detail()?.status || this.manga()?.status || 'Unknown';
+    return this.detail()?.status || this.manga()?.status || '—';
   }
 
   resolvedChapters(): string {
     const chapters = this.detail()?.chapterList.length || this.manga()?.chapters || 0;
-    return String(chapters);
+    return chapters ? String(chapters) : '—';
   }
 
   resolvedUpdated(): string {
-    return this.manga()?.updated || this.detail()?.updated || 'Unknown update date';
+    return this.manga()?.updated || this.detail()?.updated || '—';
   }
 
   resolvedGenres(): string[] {

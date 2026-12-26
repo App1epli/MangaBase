@@ -3,267 +3,205 @@ import { RouterLink } from '@angular/router';
 
 import { MangaEntry, MangaStatus } from '../../core/manga-data';
 import { MangaStoreService } from '../../core/manga-store.service';
+import { ReadingService } from '../../core/reading.service';
+import { PosterCardComponent } from '../../shared/poster-card.component';
 import { SegmentedControlComponent } from '../../shared/segmented-control.component';
 
 @Component({
   selector: 'app-profile-page',
   standalone: true,
-  imports: [RouterLink, SegmentedControlComponent],
+  imports: [RouterLink, SegmentedControlComponent, PosterCardComponent],
   template: `
-    <section class="profile-page">
-      <header class="profile-hero">
-        <div class="identity-block">
-          <div class="avatar">{{ initials() }}</div>
-          <div class="identity-copy">
-            <p class="eyebrow">Профиль</p>
-            <h1>{{ store.userName() }}</h1>
-            <p>
-              Полка с сохранёнными тайтлами, быстрый доступ к статусам чтения и список друзей,
-              чтобы страница чувствовалась частью общей витрины.
-            </p>
-          </div>
+    <header class="profile-head card">
+      <div class="identity">
+        <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+        <div>
+          <p class="eyebrow">Профиль</p>
+          <h1>{{ store.userName() }}</h1>
         </div>
+      </div>
 
-        <div class="stat-grid">
-          <article>
-            <strong>{{ store.mangaLibrary().length }}</strong>
-            <span>в каталоге</span>
-          </article>
-          <article>
-            <strong>{{ store.byStatus('Reading').length }}</strong>
-            <span>читаю</span>
-          </article>
-          <article>
-            <strong>{{ store.byStatus('Completed').length }}</strong>
-            <span>завершено</span>
-          </article>
-          <article>
-            <strong>{{ store.favorites().length }}</strong>
-            <span>в избранном</span>
-          </article>
-        </div>
-      </header>
+      <dl class="stats">
+        <div><dt>Читаю</dt><dd class="tabular">{{ store.byStatus('Reading').length }}</dd></div>
+        <div><dt>Завершено</dt><dd class="tabular">{{ store.byStatus('Completed').length }}</dd></div>
+        <div><dt>В избранном</dt><dd class="tabular">{{ store.favorites().length }}</dd></div>
+        <div><dt>История</dt><dd class="tabular">{{ reading.history().length }}</dd></div>
+      </dl>
+    </header>
 
-      <section class="profile-layout">
-        <section class="watchlist-panel">
-          <div class="panel-head">
-            <div>
-              <p class="eyebrow">Моя полка</p>
-              <h2>Сохранённые тайтлы</h2>
-            </div>
-          </div>
-
+    <div class="layout">
+      <section class="card panel" aria-labelledby="shelf-title">
+        <div class="panel-head">
+          <h2 id="shelf-title">Моя полка</h2>
           <app-segmented-control
             label="Статус"
             [options]="statusOptions"
+            [labels]="statusLabels"
             [selected]="selectedStatus()"
-            [fullWidth]="true"
             (selectionChange)="updateStatus($event)"
           />
+        </div>
 
-          <div class="watchlist-grid">
-            @for (item of visibleShelf(); track item.id) {
-              <a class="shelf-card" [routerLink]="['/app/title', item.id]">
-                <div class="poster-frame">
-                  <img [src]="item.image" [alt]="item.title" loading="lazy" />
-                  <span class="rating-badge">&#9733; {{ ratingFor(item) }}</span>
-                </div>
-                <p>{{ item.year }} · {{ firstGenre(item) }}</p>
-                <strong>{{ item.title }}</strong>
-              </a>
-            } @empty {
-              <article class="empty-list">
-                <strong>В этой полке пока пусто</strong>
-                <p>Как только каталог обновится, сюда попадут тайтлы с выбранным статусом.</p>
-              </article>
-            }
-          </div>
-        </section>
-
-        <aside class="social-column">
-          <section class="side-panel">
-            <div class="panel-head">
-              <div>
-                <p class="eyebrow">Избранное</p>
-                <h2>Быстрый доступ</h2>
-              </div>
+        <div class="grid">
+          @for (item of visibleShelf(); track item.id) {
+            <app-poster-card [item]="item" />
+          } @empty {
+            <div class="empty">
+              <strong>На этой полке пока пусто</strong>
+              <p class="muted">Тайтлы появятся здесь, когда загрузится каталог.</p>
             </div>
+          }
+        </div>
+      </section>
 
-            <div class="favorite-stack">
-              @for (item of favoriteShelf(); track item.id) {
-                <a class="favorite-card" [routerLink]="['/app/title', item.id]">
-                  <img [src]="item.image" [alt]="item.title" loading="lazy" />
+      <aside class="side">
+        <section class="card panel" aria-labelledby="fav-title">
+          <h2 id="fav-title">Избранное</h2>
+          <ul class="list">
+            @for (item of favoriteShelf(); track item.id) {
+              <li>
+                <a class="row" [routerLink]="['/app/title', item.id]">
+                  <img class="content-image" [src]="item.image" alt="" loading="lazy" />
                   <div>
                     <strong>{{ item.title }}</strong>
-                    <p>{{ firstGenre(item) }} · {{ item.year }}</p>
+                    <span>{{ firstGenre(item) }} · {{ item.year }}</span>
                   </div>
                 </a>
-              } @empty {
-                <article class="empty-list compact-empty">
-                  <strong>Избранное пока пустое</strong>
-                  <p>Добавьте тайтл из его страницы, и он появится здесь.</p>
-                </article>
-              }
-            </div>
-          </section>
-
-          <section class="side-panel">
-            <div class="panel-head">
-              <div>
-                <p class="eyebrow">Друзья</p>
-                <h2>Кто читает рядом</h2>
-              </div>
-            </div>
-
-            <div class="friend-stack">
-              @for (friend of store.friends(); track friend.id) {
-                <article class="friend-card">
-                  <div class="friend-avatar">{{ friend.name.charAt(0) }}</div>
-                  <div>
-                    <strong>{{ friend.name }}</strong>
-                    <p>{{ friend.handle }}</p>
-                  </div>
-                  <span>{{ friend.currentlyReading }}</span>
-                </article>
-              }
-            </div>
-          </section>
-
-          <section class="side-panel focus-panel">
-            <div class="panel-head">
-              <div>
-                <p class="eyebrow">Фокус недели</p>
-                <h2>Продолжить чтение</h2>
-              </div>
-            </div>
-
-            @if (store.lastManga(); as activeManga) {
-              <a class="focus-card" [routerLink]="['/app/title', activeManga.id]">
-                <img [src]="activeManga.image" [alt]="activeManga.title" loading="lazy" />
-                <div>
-                  <p>{{ activeManga.latestChapter }}</p>
-                  <strong>{{ activeManga.title }}</strong>
-                  <span>{{ activeManga.genre.join(' / ') }}</span>
-                </div>
-              </a>
+              </li>
+            } @empty {
+              <li class="muted">Добавьте тайтл в избранное кнопкой с закладкой на его странице.</li>
             }
-          </section>
-        </aside>
-      </section>
-    </section>
+          </ul>
+        </section>
+
+        <section class="card panel" aria-labelledby="history-title">
+          <h2 id="history-title">Недавно читали</h2>
+          <ul class="list">
+            @for (entry of reading.history().slice(0, 5); track entry.mangaId) {
+              <li>
+                <a class="row" [routerLink]="['/read', entry.mangaId, entry.chapterId]">
+                  @if (entry.image) {
+                    <img class="content-image" [src]="entry.image" alt="" loading="lazy" />
+                  }
+                  <div>
+                    <strong>{{ entry.title }}</strong>
+                    <span class="tabular">{{ entry.chapterName }} · стр. {{ entry.page }}</span>
+                  </div>
+                </a>
+              </li>
+            } @empty {
+              <li class="muted">Откройте любую главу — она появится здесь.</li>
+            }
+          </ul>
+        </section>
+
+        <section class="card panel" aria-labelledby="friends-title">
+          <h2 id="friends-title">Друзья</h2>
+          <ul class="list">
+            @for (friend of store.friends(); track friend.id) {
+              <li class="row friend">
+                <span class="friend-avatar" aria-hidden="true">{{ friend.name.charAt(0) }}</span>
+                <div>
+                  <strong>{{ friend.name }}</strong>
+                  <span>Читает: {{ friend.currentlyReading }}</span>
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      </aside>
+    </div>
   `,
   styles: [
     `
-      .profile-page {
+      :host {
         display: grid;
-        gap: 1.3rem;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.25rem;
       }
 
-      .profile-hero,
-      .watchlist-panel,
-      .side-panel {
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(18, 20, 25, 0.9);
-        box-shadow: 0 24px 56px rgba(0, 0, 0, 0.28);
-      }
-
-      .profile-hero {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 1.2rem;
+      .profile-head {
+        display: flex;
         align-items: center;
-        padding: 1.35rem;
-        border-radius: 28px;
+        justify-content: space-between;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+        padding: clamp(1.25rem, 3vw, 2rem);
       }
 
-      .eyebrow {
-        margin: 0;
-        font-size: 0.8rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(246, 247, 251, 0.56);
-      }
-
-      .identity-block {
+      .identity {
         display: flex;
         align-items: center;
         gap: 1rem;
       }
 
+      .identity .eyebrow {
+        margin-bottom: 0.35rem;
+      }
+
       .avatar {
         display: grid;
         place-items: center;
-        width: 5rem;
-        height: 5rem;
-        border-radius: 999px;
-        background: linear-gradient(135deg, #4f8cff, #79a6ff);
-        color: #ffffff;
-        font-size: 1.4rem;
+        width: 4rem;
+        height: 4rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-accent-subtle);
+        color: var(--color-accent-text);
+        font-family: var(--font-display);
+        font-size: 1.35rem;
+        font-weight: 600;
+      }
+
+      h1 {
+        font-size: clamp(1.5rem, 3vw, 2.1rem);
+      }
+
+      .stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 2.25rem;
+        margin: 0;
+      }
+
+      .stats div {
+        display: grid;
+        gap: 0.1rem;
+      }
+
+      .stats dt {
+        color: var(--color-text-tertiary);
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .stats dd {
+        margin: 0;
+        font-size: 1.5rem;
         font-weight: 800;
-        box-shadow: 0 16px 28px rgba(56, 115, 240, 0.28);
       }
 
-      .identity-copy {
+      .layout {
         display: grid;
-        gap: 0.45rem;
+        grid-template-columns: minmax(0, 1fr) 21rem;
+        gap: 1.25rem;
+        align-items: start;
       }
 
-      .identity-copy h1,
-      .panel-head h2,
-      .empty-list strong,
-      .empty-list p {
-        margin: 0;
-      }
-
-      .identity-copy h1 {
-        font-size: clamp(2rem, 4vw, 3.3rem);
-      }
-
-      .identity-copy p:last-child,
-      .friend-card p,
-      .focus-card p,
-      .focus-card span,
-      .shelf-card p,
-      .favorite-card p,
-      .empty-list p {
-        margin: 0;
-        line-height: 1.6;
-        color: rgba(246, 247, 251, 0.64);
-      }
-
-      .stat-grid {
+      .side {
         display: grid;
-        grid-template-columns: repeat(4, minmax(6rem, 1fr));
-        gap: 0.85rem;
-      }
-
-      .stat-grid article {
-        padding: 1rem;
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.05);
-        text-align: center;
-      }
-
-      .stat-grid strong {
-        display: block;
-        font-size: 1.8rem;
-      }
-
-      .stat-grid span {
-        color: rgba(246, 247, 251, 0.58);
-      }
-
-      .profile-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) 360px;
         gap: 1.25rem;
       }
 
-      .watchlist-panel,
-      .side-panel {
-        padding: 1.25rem;
-        border-radius: 26px;
+      .panel {
+        display: grid;
+        gap: 1rem;
+        padding: 1.5rem;
+      }
+
+      .panel h2 {
+        font-size: 1.1rem;
       }
 
       .panel-head {
@@ -271,139 +209,95 @@ import { SegmentedControlComponent } from '../../shared/segmented-control.compon
         align-items: center;
         justify-content: space-between;
         gap: 1rem;
-        margin-bottom: 1rem;
+        flex-wrap: wrap;
       }
 
-      .watchlist-grid {
+      .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-        gap: 1rem;
-        margin-top: 1rem;
+        grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+        gap: 1.5rem 1rem;
       }
 
-      .poster-frame {
-        position: relative;
-        overflow: hidden;
-        aspect-ratio: 0.72;
-        margin-bottom: 0.75rem;
-        border-radius: 22px;
-        background: rgba(255, 255, 255, 0.04);
+      .empty {
+        grid-column: 1 / -1;
+        display: grid;
+        gap: 0.35rem;
+        padding: 1rem 0;
       }
 
-      .poster-frame img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
+      .list {
+        display: grid;
+        gap: 0.25rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
       }
 
-      .poster-frame::after {
-        content: '';
-        position: absolute;
-        inset: auto 0 0;
-        height: 40%;
-        background: linear-gradient(180deg, transparent, rgba(9, 10, 12, 0.78));
+      .list > .muted {
+        font-size: 0.9rem;
       }
 
-      .rating-badge {
-        position: absolute;
-        right: 0.75rem;
-        bottom: 0.75rem;
-        z-index: 1;
-        padding: 0.45rem 0.7rem;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.18);
-        backdrop-filter: blur(10px);
-        font-size: 0.92rem;
-        font-weight: 800;
-      }
-
-      .shelf-card,
-      .favorite-card,
-      .focus-card {
+      .row {
+        display: grid;
+        grid-template-columns: 2.75rem minmax(0, 1fr);
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.45rem;
+        margin: 0 -0.45rem;
+        border-radius: var(--radius-md);
         color: inherit;
         text-decoration: none;
+        transition-property: background-color;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: ease-out;
       }
 
-      .shelf-card strong {
-        display: block;
-        margin-top: 0.25rem;
-        font-size: 1rem;
-        line-height: 1.3;
-      }
-
-      .social-column,
-      .friend-stack,
-      .favorite-stack {
-        display: grid;
-        gap: 1rem;
-      }
-
-      .friend-card,
-      .focus-card,
-      .favorite-card,
-      .empty-list {
-        display: flex;
-        align-items: center;
-        gap: 0.85rem;
-        padding: 0.85rem;
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.04);
-      }
-
-      .favorite-card img,
-      .focus-card img {
-        width: 5.2rem;
-        height: 7rem;
+      .row img {
+        width: 2.75rem;
+        aspect-ratio: 5 / 7;
         object-fit: cover;
-        border-radius: 16px;
+        border-radius: var(--radius-sm);
       }
 
-      .favorite-card div,
-      .focus-card div {
-        flex: 1;
+      .row div {
+        display: grid;
+        gap: 0.1rem;
+        min-width: 0;
       }
 
-      .favorite-card strong {
-        display: block;
-        margin-bottom: 0.25rem;
+      .row strong,
+      .row span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .row span {
+        color: var(--color-text-tertiary);
+        font-size: 0.85rem;
+      }
+
+      @media (hover: hover) {
+        a.row:hover {
+          background: var(--color-bg-raised);
+        }
       }
 
       .friend-avatar {
-        width: 2.8rem;
-        height: 2.8rem;
         display: grid;
         place-items: center;
-        border-radius: 999px;
-        background: rgba(79, 140, 255, 0.18);
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-bg-raised-hover);
+        color: var(--color-text-secondary) !important;
         font-weight: 800;
+        font-size: 1rem !important;
       }
 
-      .friend-card div:nth-child(2) {
-        flex: 1;
-      }
-
-      .friend-card span {
-        max-width: 9rem;
-        color: rgba(246, 247, 251, 0.58);
-        font-size: 0.88rem;
-      }
-
-      .empty-list {
-        grid-column: 1 / -1;
-      }
-
-      .compact-empty {
-        grid-column: auto;
-      }
-
-      @media (max-width: 920px) {
-        .profile-hero,
-        .profile-layout {
+      @media (max-width: 1024px) {
+        .layout {
           grid-template-columns: 1fr;
-        }
-
-        .stat-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
     `
@@ -412,12 +306,18 @@ import { SegmentedControlComponent } from '../../shared/segmented-control.compon
 })
 export class ProfilePageComponent {
   readonly store = inject(MangaStoreService);
+  readonly reading = inject(ReadingService);
+  readonly statusLabels: Record<string, string> = {
+    Reading: 'Читаю',
+    Completed: 'Завершено',
+    'Plan to Read': 'В планах'
+  };
   readonly statusOptions: readonly MangaStatus[] = ['Reading', 'Completed', 'Plan to Read'];
   readonly selectedStatus = signal<MangaStatus>('Reading');
 
   readonly filteredManga = computed(() => this.store.byStatus(this.selectedStatus()));
-  readonly visibleShelf = computed(() => this.filteredManga().slice(0, 8));
-  readonly favoriteShelf = computed(() => this.store.favorites().slice(0, 4));
+  readonly visibleShelf = computed(() => this.filteredManga().slice(0, 12));
+  readonly favoriteShelf = computed(() => this.store.favorites().slice(0, 6));
 
   updateStatus(status: string): void {
     this.selectedStatus.set(status as MangaStatus);
@@ -437,8 +337,4 @@ export class ProfilePageComponent {
     return item.genre[0] ?? 'Тайтл';
   }
 
-  ratingFor(item: MangaEntry): string {
-    const score = Math.min(9.9, 6.2 + Math.log10(Math.max(item.popularity, 1)) * 0.62);
-    return score.toFixed(1);
-  }
 }

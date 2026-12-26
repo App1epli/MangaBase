@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { catchError } from 'rxjs/operators';
+import { catchError, map } from 'rxjs/operators';
 import { firstValueFrom, forkJoin, of } from 'rxjs';
 
 import {
@@ -13,12 +13,24 @@ import {
   MangaStatus,
   PanelTone
 } from './manga-data';
+import { proxiedCover } from './images';
 
 const API_BASE_PATH = '/api/mangahook';
 const ACCENT_ROTATION: readonly PanelTone[] = ['plum', 'indigo', 'sky', 'gold'];
 const DEFAULT_PAGE_SIZE = 20;
 const SEARCH_SUGGESTION_LIMIT = 10;
 const SEARCH_SUGGESTION_MAX_PAGES = 4;
+
+function withProxiedDetail(detail: MangaDetailResponse): MangaDetailResponse {
+  return { ...detail, imageUrl: proxiedCover(detail.imageUrl) };
+}
+
+function withProxiedList(response: MangaListResponse): MangaListResponse {
+  return {
+    ...response,
+    mangaList: response.mangaList.map((item) => ({ ...item, image: proxiedCover(item.image) }))
+  };
+}
 
 interface FeedLoadOptions {
   genres?: string[];
@@ -58,6 +70,7 @@ export class MangaStoreService {
   readonly userRatings = signal<Record<string, number>>({});
   readonly activeSearchQuery = signal('');
   readonly searchSuggestions = signal<MangaEntry[]>([]);
+  readonly detailErrors = signal<Record<string, boolean>>({});
 
   private readonly activeGenreFilters = signal<string[]>([]);
   private readonly availableCategoryOptions = signal<ApiFilterOption[]>([]);
@@ -171,20 +184,34 @@ export class MangaStoreService {
     this.loadCatalogPages({ targetPage: 1, reset: true });
   }
 
+  retryCatalog(): void {
+    this.loadCatalogPages({
+      query: this.activeSearchQuery(),
+      genres: this.activeGenreFilters(),
+      targetPage: 1,
+      reset: true
+    });
+  }
+
   ensureMangaDetail(id: string): void {
     if (!id || this.detailCache()[id] || this.pendingDetailIds.has(id)) {
       return;
     }
 
     this.pendingDetailIds.add(id);
+    this.detailErrors.update(({ [id]: _cleared, ...rest }) => rest);
 
     this.http
       .get<MangaDetailResponse>(`${API_BASE_PATH}/manga/${id}`)
-      .pipe(catchError(() => of(null)))
+      .pipe(
+        map(withProxiedDetail),
+        catchError(() => of(null))
+      )
       .subscribe((detail) => {
         this.pendingDetailIds.delete(id);
 
         if (!detail) {
+          this.detailErrors.update((errors) => ({ ...errors, [id]: true }));
           return;
         }
 
@@ -284,7 +311,7 @@ export class MangaStoreService {
     const sourceKey = this.buildSourceKey(options.query, options.genres);
     const descriptors = this.buildStreamDescriptors(options.query, options.genres);
     const nextLibrary = options.reset ? [] : [...this.mangaLibrary()];
-    const nextDetailCache = options.reset ? {} : { ...this.detailCache() };
+    const nextDetailCache: Record<string, MangaDetailResponse> = {};
     const nextStreamStates = options.reset ? {} : { ...this.streamStates() };
     const desiredMatchCount = Math.max(DEFAULT_PAGE_SIZE, options.targetPage * DEFAULT_PAGE_SIZE);
 
@@ -303,10 +330,10 @@ export class MangaStoreService {
 
     try {
       for (const descriptor of descriptors) {
-        const currentState = nextStreamStates[descriptor.key] ?? {
+        const currentState = (nextStreamStates[descriptor.key] ??= {
           page: 0,
           totalPages: Number.POSITIVE_INFINITY
-        };
+        });
 
         while (currentState.page < options.targetPage && currentState.page < currentState.totalPages) {
           await this.appendSourcePage(descriptor, nextLibrary, nextDetailCache, nextStreamStates, options.query);
@@ -336,7 +363,7 @@ export class MangaStoreService {
       }
 
       this.mangaLibrary.set(nextLibrary);
-      this.detailCache.set(nextDetailCache);
+      this.detailCache.update((cache) => ({ ...cache, ...nextDetailCache }));
       this.streamStates.set(nextStreamStates);
       this.syncProgressFromStates(nextStreamStates);
       this.loadedOnce.set(true);
@@ -347,16 +374,13 @@ export class MangaStoreService {
     } catch {
       if (options.reset) {
         this.mangaLibrary.set([]);
-        this.detailCache.set({});
         this.streamStates.set({});
         this.currentPage.set(1);
         this.totalPages.set(1);
       }
 
       this.loadedOnce.set(true);
-      this.errorMessage.set(
-        'MangaHook could not be reached. Start the backend on http://localhost:3000 or update the proxy target.'
-      );
+      this.errorMessage.set('Не удалось загрузить каталог. Проверьте подключение и нажмите «Повторить».');
     } finally {
       this.isLoading.set(false);
     }
@@ -447,10 +471,11 @@ export class MangaStoreService {
   private requestSourcePage(descriptor: FeedStreamDescriptor, page: number) {
     if (descriptor.query) {
       const params = new HttpParams().set('page', String(page));
-      return this.http.get<MangaListResponse>(
-        `${API_BASE_PATH}/search/${encodeURIComponent(descriptor.query)}`,
-        { params }
-      );
+      return this.http
+        .get<MangaListResponse>(`${API_BASE_PATH}/search/${encodeURIComponent(descriptor.query)}`, {
+          params
+        })
+        .pipe(map(withProxiedList));
     }
 
     let params = new HttpParams().set('page', String(page));
@@ -459,7 +484,9 @@ export class MangaStoreService {
       params = params.set('category', descriptor.genre);
     }
 
-    return this.http.get<MangaListResponse>(`${API_BASE_PATH}/mangaList`, { params });
+    return this.http
+      .get<MangaListResponse>(`${API_BASE_PATH}/mangaList`, { params })
+      .pipe(map(withProxiedList));
   }
 
   private async appendSourcePage(
@@ -519,11 +546,12 @@ export class MangaStoreService {
 
     const detailRequests = mangaList.map((item) =>
       this.http.get<MangaDetailResponse>(`${API_BASE_PATH}/manga/${item.id}`).pipe(
+        map(withProxiedDetail),
         catchError(() =>
           of({
             imageUrl: item.image,
             name: item.title,
-            author: 'Unknown author',
+            author: 'Автор не указан',
             description: item.description,
             year: null,
             status: 'Ongoing',
@@ -544,11 +572,11 @@ export class MangaStoreService {
     return {
       imageUrl: item.image,
       name: item.title,
-      author: item.author || 'Unknown author',
+      author: item.author || 'Автор не указан',
       description: item.description,
       year: item.year ?? null,
       status: item.status || 'Unknown',
-      updated: item.updated || 'Unknown update date',
+      updated: item.updated || '—',
       view: item.view,
       genres: item.genres ?? [],
       chapterList: []
@@ -589,11 +617,11 @@ export class MangaStoreService {
       popularity: this.parseViewCount(popularitySource),
       chapters: detail?.chapterList?.length || this.extractChapterCount(summary.chapter ?? ''),
       status: this.deriveShelfStatus(detail?.status, index),
-      synopsis: detail?.description || summary.description || 'No description provided by MangaHook.',
+      synopsis: detail?.description || summary.description || 'Описание пока не добавлено.',
       accent: ACCENT_ROTATION[index % ACCENT_ROTATION.length],
-      author: detail?.author || 'Unknown author',
-      updated: detail?.updated || 'Unknown update date',
-      latestChapter: detail?.chapterList?.[0]?.name || summary.chapter || 'No chapters yet'
+      author: detail?.author || 'Автор не указан',
+      updated: detail?.updated || '—',
+      latestChapter: detail?.chapterList?.[0]?.name || summary.chapter || 'Глав пока нет'
     };
   }
 
@@ -708,18 +736,18 @@ export class MangaStoreService {
   ): MangaEntry {
     return {
       id,
-      title: detail.name || existing?.title || 'Unknown title',
+      title: detail.name || existing?.title || 'Без названия',
       image: detail.imageUrl || existing?.image || '',
       genre: detail.genres?.length ? detail.genres : existing?.genre ?? ['Unknown'],
       year: detail.year ?? existing?.year ?? this.extractYear(detail.updated),
       popularity: this.parseViewCount(detail.view || String(existing?.popularity ?? 0)),
       chapters: detail.chapterList?.length || existing?.chapters || 0,
       status: this.deriveShelfStatus(detail.status, 0, existing?.status),
-      synopsis: detail.description || existing?.synopsis || 'No description provided by MangaHook.',
+      synopsis: detail.description || existing?.synopsis || 'Описание пока не добавлено.',
       accent: existing?.accent || ACCENT_ROTATION[0],
-      author: detail.author || existing?.author || 'Unknown author',
-      updated: detail.updated || existing?.updated || 'Unknown update date',
-      latestChapter: detail.chapterList?.[0]?.name || existing?.latestChapter || 'No chapters yet'
+      author: detail.author || existing?.author || 'Автор не указан',
+      updated: detail.updated || existing?.updated || '—',
+      latestChapter: detail.chapterList?.[0]?.name || existing?.latestChapter || 'Глав пока нет'
     };
   }
 }

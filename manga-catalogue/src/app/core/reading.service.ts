@@ -10,6 +10,7 @@ import {
   ReaderSettings,
   ReadingProgress
 } from './manga-data';
+import { proxiedCover } from './images';
 
 const API_BASE_PATH = '/api/mangahook';
 const PROGRESS_KEY = 'manga-hub:progress';
@@ -37,7 +38,13 @@ export class ReadingService {
   private readonly pendingChapters = new Map<string, Promise<ChapterResponse>>();
 
   readonly settings = signal<ReaderSettings>(this.readStorage(SETTINGS_KEY, DEFAULT_SETTINGS));
-  readonly progress = signal<Record<string, ReadingProgress>>(this.readStorage(PROGRESS_KEY, {}));
+  readonly progress = signal<Record<string, ReadingProgress>>(
+    Object.fromEntries(
+      Object.entries(this.readStorage<Record<string, ReadingProgress>>(PROGRESS_KEY, {})).map(
+        ([id, entry]) => [id, { ...entry, image: proxiedCover(entry.image) }]
+      )
+    )
+  );
   readonly readChapters = signal<Record<string, string[]>>(this.readStorage(READ_CHAPTERS_KEY, {}));
 
   readonly history = computed(() =>
@@ -98,9 +105,13 @@ export class ReadingService {
     return { message: 'Не удалось загрузить главу. Проверьте соединение и нажмите «Повторить».' };
   }
 
-  pageSource(page: ChapterPage, quality: ReaderQuality): string {
+  /**
+   * Pages load straight from MangaDex@Home. The <img> must not send a Referer,
+   * otherwise MangaDex serves a placeholder; the proxy is only a fallback.
+   */
+  pageSource(page: ChapterPage, quality: ReaderQuality, viaProxy = false): string {
     const source = quality === 'saver' && page.imageSaver ? page.imageSaver : page.image;
-    return `${API_BASE_PATH}/image?url=${encodeURIComponent(source)}`;
+    return viaProxy ? `${API_BASE_PATH}/image?url=${encodeURIComponent(source)}` : source;
   }
 
   updateSettings(patch: Partial<ReaderSettings>): void {

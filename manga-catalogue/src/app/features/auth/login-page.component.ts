@@ -1,351 +1,282 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { MangaStoreService } from '../../core/manga-store.service';
 
 @Component({
   selector: 'app-login-page',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
-    <main class="login-page">
-      <section class="login-shell">
-        <div class="showcase-panel">
-          <p class="eyebrow">Вход</p>
-          <h1>Витрина в стиле ReManga</h1>
-          <p class="summary">
-            Полностью тёмный интерфейс, большие обложки, карточки с рейтингом и быстрый вход в
-            каталог без старого админского оформления.
-          </p>
-
-          <div class="cover-strip">
-            <article class="cover-tile accent-blue">
-              <span>Каталог</span>
-              <strong>Большие карточки</strong>
-            </article>
-            <article class="cover-tile accent-red">
-              <span>Новинки</span>
-              <strong>Горизонтальные полки</strong>
-            </article>
-            <article class="cover-tile accent-gold">
-              <span>Профиль</span>
-              <strong>Тёмные панели</strong>
-            </article>
-          </div>
+    <main class="login">
+      <section class="showcase" aria-hidden="true">
+        <div class="mosaic">
+          @for (cover of covers(); track $index) {
+            <img [src]="cover" alt="" loading="lazy" />
+          }
         </div>
+        <div class="showcase-copy">
+          <a class="brand" routerLink="/app" tabindex="-1">
+            <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" /><path d="M9 10.5c2.6-1 5-.6 7 1.2v11.3c-2-1.8-4.4-2.2-7-1.2zM23 10.5c-2.6-1-5-.6-7 1.2v11.3c2-1.8 4.4-2.2 7-1.2z" /></svg>
+            MangaBase
+          </a>
+          <p class="tagline">Тысячи тайтлов, читалка в браузере и закладка на каждой странице.</p>
+        </div>
+      </section>
 
-        <div class="credentials-panel">
-          <div class="credentials-head">
-            <p class="eyebrow">Вход/Регистрация</p>
-            <h2>Открыть каталог</h2>
-            <div class="mode-toggle">
-              <button
-                type="button"
-                class="toggle-btn"
-                [class.active]="!isRegistering()"
-                (click)="setMode(false)"
-              >
-                Вход
-              </button>
-              <button
-                type="button"
-                class="toggle-btn"
-                [class.active]="isRegistering()"
-                (click)="setMode(true)"
-              >
-                Регистрация
-              </button>
-            </div>
+      <section class="panel">
+        <a class="btn btn-ghost btn-sm back" routerLink="/app">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+          На главную
+        </a>
+
+        <form class="form" (ngSubmit)="submit()" novalidate>
+          <div class="form-head">
+            <h1>{{ isRegistering() ? 'Создать аккаунт' : 'С возвращением' }}</h1>
+            <p class="muted">
+              {{ isRegistering() ? 'Сохраняйте избранное и оценки между устройствами.' : 'Войдите, чтобы оценивать тайтлы и вести избранное.' }}
+            </p>
+          </div>
+
+          <div class="mode" role="group" aria-label="Режим">
+            <button type="button" class="mode-option" [class.is-active]="!isRegistering()" [attr.aria-pressed]="!isRegistering()" (click)="setMode(false)">Вход</button>
+            <button type="button" class="mode-option" [class.is-active]="isRegistering()" [attr.aria-pressed]="isRegistering()" (click)="setMode(true)">Регистрация</button>
           </div>
 
           @if (!isRegistering()) {
-            <label>
+            <label class="field">
               <span>Имя</span>
-              <input [(ngModel)]="userName" name="userName" placeholder="Mina Sato" />
+              <input class="input" [(ngModel)]="userName" name="userName" autocomplete="username" placeholder="Ваше имя" />
             </label>
-
-            <label>
+            <label class="field">
               <span>Пароль</span>
-              <input
-                [(ngModel)]="password"
-                name="password"
-                type="password"
-                placeholder="Введите любой пароль"
-              />
+              <input class="input" [(ngModel)]="password" name="password" type="password" autocomplete="current-password" placeholder="••••••••" />
             </label>
           } @else {
-            <label>
+            <label class="field">
               <span>Имя пользователя</span>
-              <input
-                [(ngModel)]="regUsername"
-                name="regUsername"
-                placeholder="username"
-              />
+              <input class="input" [(ngModel)]="regUsername" name="regUsername" autocomplete="username" placeholder="username" />
             </label>
-
-            <label>
+            <label class="field">
               <span>Email</span>
-              <input [(ngModel)]="regEmail" name="regEmail" type="email" placeholder="user@example.com" />
+              <input class="input" [(ngModel)]="regEmail" name="regEmail" type="email" autocomplete="email" placeholder="you@example.com" />
             </label>
-
-            <label>
+            <label class="field">
               <span>Пароль</span>
-              <input
-                [(ngModel)]="regPassword"
-                name="regPassword"
-                type="password"
-                placeholder="Введите пароль"
-              />
+              <input class="input" [(ngModel)]="regPassword" name="regPassword" type="password" autocomplete="new-password" placeholder="Минимум 6 символов" />
             </label>
-
-            <label>
-              <span>Подтвердите пароль</span>
-              <input
-                [(ngModel)]="regPasswordConfirm"
-                name="regPasswordConfirm"
-                type="password"
-                placeholder="Подтвердите пароль"
-              />
+            <label class="field">
+              <span>Повторите пароль</span>
+              <input class="input" [(ngModel)]="regPasswordConfirm" name="regPasswordConfirm" type="password" autocomplete="new-password" placeholder="••••••••" />
             </label>
           }
 
           @if (errorMessage()) {
-            <p class="error">{{ errorMessage() }}</p>
+            <p class="notice notice-danger" role="alert">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></svg>
+              {{ errorMessage() }}
+            </p>
           }
 
-          <button type="button" (click)="submit()" [disabled]="isLoading()">
-            {{ isRegistering() ? 'Создать аккаунт' : 'Перейти к витрине' }}
+          <button type="submit" class="btn btn-accent btn-block submit" [disabled]="isLoading()">
+            {{ isLoading() ? 'Подождите…' : isRegistering() ? 'Создать аккаунт' : 'Войти' }}
           </button>
-        </div>
+        </form>
       </section>
     </main>
   `,
   styles: [
     `
-      .login-page {
+      .login {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(22rem, 32rem);
         min-height: 100vh;
+      }
+
+      .showcase {
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        background: var(--color-bg-surface);
+      }
+
+      .mosaic {
+        position: absolute;
+        inset: -4rem;
+        z-index: -2;
         display: grid;
-        place-items: center;
-        padding: 2rem 1rem;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0.75rem;
+        rotate: -8deg;
+        opacity: 0.55;
       }
 
-      .login-shell {
-        width: min(100%, 72rem);
-        display: grid;
-        grid-template-columns: minmax(0, 1.2fr) minmax(300px, 420px);
-        gap: 1.5rem;
-        padding: 1.35rem;
-        border-radius: 32px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(16, 18, 22, 0.92);
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.34);
+      .mosaic img {
+        width: 100%;
+        aspect-ratio: 5 / 7;
+        object-fit: cover;
+        border-radius: var(--radius-md);
       }
 
-      .showcase-panel,
-      .credentials-panel {
-        border-radius: 26px;
-        padding: 1.45rem;
+      .showcase::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(in oklab 0deg, var(--color-bg-page) 8%, rgb(13 10 9 / 0.35) 70%);
       }
 
-      .showcase-panel {
+      .showcase-copy {
+        position: absolute;
+        left: clamp(1.5rem, 4vw, 3.5rem);
+        right: clamp(1.5rem, 4vw, 3.5rem);
+        bottom: clamp(1.5rem, 5vw, 3.5rem);
         display: grid;
         gap: 1rem;
-        align-content: center;
-        background:
-          radial-gradient(circle at top left, rgba(79, 140, 255, 0.22), transparent 36%),
-          linear-gradient(180deg, rgba(24, 27, 35, 0.98), rgba(14, 16, 20, 0.98));
       }
 
-      .credentials-panel {
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.7rem;
+        color: var(--color-text-primary);
+        font-family: var(--font-display);
+        font-size: 1.4rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .brand svg {
+        width: 2.5rem;
+        height: 2.5rem;
+      }
+
+      .brand rect {
+        fill: var(--color-accent-solid);
+      }
+
+      .brand path {
+        fill: var(--color-text-on-accent);
+      }
+
+      .tagline {
+        max-width: 28rem;
+        font-family: var(--font-display);
+        font-size: clamp(1.4rem, 2.6vw, 2.1rem);
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+
+      .panel {
         display: grid;
-        gap: 1rem;
         align-content: center;
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        background: rgba(255, 255, 255, 0.03);
+        gap: 2rem;
+        padding: clamp(1.5rem, 5vw, 4rem);
       }
 
-      .eyebrow,
-      label span {
-        margin: 0;
-        font-size: 0.78rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(246, 247, 251, 0.58);
+      .back {
+        justify-self: start;
+        margin-left: -0.6rem;
       }
 
-      h1,
-      h2,
-      p {
-        margin: 0;
+      .form {
+        display: grid;
+        gap: 1.1rem;
+        width: min(100%, 24rem);
+      }
+
+      .form-head {
+        display: grid;
+        gap: 0.5rem;
+        margin-bottom: 0.25rem;
       }
 
       h1 {
-        font-size: clamp(2.4rem, 5vw, 4.6rem);
-        line-height: 0.92;
+        font-size: 1.75rem;
       }
 
-      h2 {
-        font-size: 1.8rem;
-      }
-
-      .summary {
-        font-size: 1.02rem;
-        line-height: 1.7;
-        color: rgba(246, 247, 251, 0.7);
-        max-width: 28rem;
-      }
-
-      .cover-strip {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.85rem;
-        margin-top: 0.8rem;
-      }
-
-      .cover-tile {
-        display: grid;
-        align-content: end;
-        gap: 0.35rem;
-        min-height: 15rem;
-        padding: 1rem;
-        border-radius: 22px;
-        overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.06);
-      }
-
-      .cover-tile span {
-        color: rgba(246, 247, 251, 0.6);
-        font-size: 0.9rem;
-      }
-
-      .cover-tile strong {
-        font-size: 1.1rem;
-        line-height: 1.3;
-      }
-
-      .accent-blue {
-        background:
-          linear-gradient(180deg, transparent, rgba(6, 9, 16, 0.7)),
-          linear-gradient(145deg, #5aa0ff, #2c4d8e);
-      }
-
-      .accent-red {
-        background:
-          linear-gradient(180deg, transparent, rgba(12, 8, 9, 0.72)),
-          linear-gradient(145deg, #e55b5b, #5c121e);
-      }
-
-      .accent-gold {
-        background:
-          linear-gradient(180deg, transparent, rgba(12, 9, 6, 0.7)),
-          linear-gradient(145deg, #f2c15f, #70511d);
-      }
-
-      .credentials-head {
-        display: grid;
-        gap: 0.3rem;
-      }
-
-      .mode-toggle {
+      .mode {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 0.5rem;
-        margin-top: 0.8rem;
+        gap: 0.25rem;
+        padding: 0.25rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-bg-sunken);
       }
 
-      .toggle-btn {
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        border-radius: 12px;
-        padding: 0.6rem;
-        background: rgba(255, 255, 255, 0.05);
-        color: rgba(246, 247, 251, 0.6);
-        font-weight: 600;
-        font-size: 0.9rem;
-        cursor: pointer;
-        transition: all 200ms ease;
-      }
-
-      .toggle-btn.active {
-        background: linear-gradient(135deg, #4f8cff, #3873f0);
-        color: #fff;
-        border-color: rgba(79, 140, 255, 0.5);
-      }
-
-      .toggle-btn:hover {
-        border-color: rgba(79, 140, 255, 0.3);
-      }
-
-      label {
-        display: grid;
-        gap: 0.55rem;
-      }
-
-      input {
-        width: 100%;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 18px;
-        padding: 0.95rem 1rem;
-        color: #ffffff;
-        background: rgba(255, 255, 255, 0.05);
-      }
-
-      input:focus {
-        outline: 2px solid rgba(79, 140, 255, 0.35);
-        outline-offset: 2px;
-      }
-
-      button {
+      .mode-option {
+        min-height: 2.5rem;
         border: 0;
-        border-radius: 999px;
-        min-height: 3rem;
-        padding: 0 1.2rem;
-        background: linear-gradient(135deg, #4f8cff, #3873f0);
-        color: #fff;
+        border-radius: var(--radius-pill);
+        background: transparent;
+        color: var(--color-text-tertiary);
         font-weight: 700;
-        transition:
-          transform 180ms ease,
-          box-shadow 180ms ease;
+        transition-property: background-color, color;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: ease-out;
       }
 
-      button:hover:not(:disabled),
-      button:focus-visible:not(:disabled) {
-        transform: translateY(-1px);
-        box-shadow: 0 1rem 2rem rgba(56, 115, 240, 0.28);
+      .mode-option.is-active {
+        background: var(--color-bg-active);
+        color: var(--color-text-primary);
+        box-shadow: var(--shadow-border);
       }
 
-      button:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
+      .field {
+        display: grid;
+        gap: 0.4rem;
       }
 
-      .error {
-        color: #ffb6bd;
-        font-weight: 600;
+      .field span {
+        color: var(--color-text-secondary);
+        font-size: 0.875rem;
+        font-weight: 700;
       }
 
-      @media (max-width: 760px) {
-        .login-shell {
+      .submit {
+        min-height: 3rem;
+        margin-top: 0.25rem;
+      }
+
+      @media (max-width: 860px) {
+        .login {
           grid-template-columns: 1fr;
         }
 
-        .cover-strip {
-          grid-template-columns: 1fr;
+        .showcase {
+          display: none;
         }
       }
     `
   ],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class LoginPageComponent {
+export class LoginPageComponent implements OnInit {
   private readonly store = inject(MangaStoreService);
   private readonly router = inject(Router);
+  private readonly platformId = inject(PLATFORM_ID);
+
+  readonly covers = computed(() =>
+    this.store
+      .mangaLibrary()
+      .map((item) => item.image)
+      .filter(Boolean)
+      .slice(0, 30)
+  );
+
+  ngOnInit(): void {
+    if (isPlatformBrowser(this.platformId)) {
+      this.store.ensureCatalogLoaded();
+    }
+  }
 
   readonly isRegistering = signal(false);
   readonly isLoading = signal(false);
 
-  userName = 'Mina Sato';
+  userName = '';
   password = '';
 
   regUsername = '';
@@ -372,7 +303,7 @@ export class LoginPageComponent {
     const loggedIn = this.store.login(this.userName, this.password);
 
     if (!loggedIn) {
-      this.errorMessage.set('Заполни имя и пароль, чтобы открыть витрину.');
+      this.errorMessage.set('Введите имя и пароль.');
       return;
     }
 
@@ -382,19 +313,18 @@ export class LoginPageComponent {
   }
 
   private async handleRegister(): Promise<void> {
-    // Validation
     if (!this.regUsername.trim()) {
-      this.errorMessage.set('Введи имя пользователя.');
+      this.errorMessage.set('Введите имя пользователя.');
       return;
     }
 
     if (!this.regEmail.trim() || !this.isValidEmail(this.regEmail)) {
-      this.errorMessage.set('Введи корректный email.');
+      this.errorMessage.set('Введите корректный email, например you@example.com.');
       return;
     }
 
     if (!this.regPassword.trim()) {
-      this.errorMessage.set('Введи пароль.');
+      this.errorMessage.set('Введите пароль.');
       return;
     }
 
@@ -404,7 +334,7 @@ export class LoginPageComponent {
     }
 
     if (this.regPassword.length < 6) {
-      this.errorMessage.set('Пароль должен быть минимум 6 символов.');
+      this.errorMessage.set('Пароль должен быть не короче 6 символов.');
       return;
     }
 
@@ -422,10 +352,10 @@ export class LoginPageComponent {
         this.store.ensureCatalogLoaded();
         void this.router.navigateByUrl('/app');
       } else {
-        this.errorMessage.set('Ошибка при создании аккаунта. Попробуй ещё раз.');
+        this.errorMessage.set('Сервер регистрации сейчас недоступен. Попробуйте позже или войдите по имени.');
       }
     } catch (error) {
-      this.errorMessage.set('Ошибка при создании аккаунта. Попробуй ещё раз.');
+      this.errorMessage.set('Сервер регистрации сейчас недоступен. Попробуйте позже или войдите по имени.');
     } finally {
       this.isLoading.set(false);
     }

@@ -33,7 +33,7 @@ const PRELOAD_AHEAD = 2;
   template: `
     <div class="reader" [class.chrome-hidden]="!chromeVisible()" [class.is-paged]="settings().mode === 'paged'">
       <header class="reader-bar top-bar">
-        <a class="icon-button pressable" [routerLink]="['/app/title', mangaId()]" aria-label="Вернуться к тайтлу">
+        <a class="btn btn-icon" [routerLink]="['/app/title', mangaId()]" aria-label="Вернуться к тайтлу">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
         </a>
 
@@ -55,8 +55,8 @@ const PRELOAD_AHEAD = 2;
 
         <button
           type="button"
-          class="icon-button pressable"
-          [class.is-active]="settingsOpen()"
+          class="btn btn-icon"
+          [class.icon-active]="settingsOpen()"
           aria-controls="reader-settings"
           [attr.aria-expanded]="settingsOpen()"
           aria-label="Настройки чтения"
@@ -78,7 +78,7 @@ const PRELOAD_AHEAD = 2;
               @for (option of modeOptions; track option.id) {
                 <button
                   type="button"
-                  class="pressable"
+                  class="seg"
                   [class.is-active]="settings().mode === option.id"
                   [attr.aria-pressed]="settings().mode === option.id"
                   (click)="setMode(option.id)"
@@ -95,7 +95,7 @@ const PRELOAD_AHEAD = 2;
               @for (option of qualityOptions; track option.id) {
                 <button
                   type="button"
-                  class="pressable"
+                  class="seg"
                   [class.is-active]="settings().quality === option.id"
                   [attr.aria-pressed]="settings().quality === option.id"
                   (click)="reading.updateSettings({ quality: option.id })"
@@ -147,11 +147,11 @@ const PRELOAD_AHEAD = 2;
               <strong>Глава не открылась</strong>
               <p>{{ error()?.message }}</p>
               <div class="status-actions">
-                <button type="button" class="primary-button pressable" (click)="retry()">Повторить</button>
+                <button type="button" class="btn btn-accent" (click)="retry()">Повторить</button>
                 @if (error()?.externalUrl; as externalUrl) {
-                  <a class="ghost-button pressable" [href]="externalUrl" target="_blank" rel="noopener">Открыть на сайте</a>
+                  <a class="btn" [href]="externalUrl" target="_blank" rel="noopener">Открыть на сайте</a>
                 }
-                <a class="ghost-button pressable" [routerLink]="['/app/title', mangaId()]">К списку глав</a>
+                <a class="btn" [routerLink]="['/app/title', mangaId()]">К списку глав</a>
               </div>
             </div>
           }
@@ -174,7 +174,7 @@ const PRELOAD_AHEAD = 2;
                     @if (isFailed(index)) {
                       <div class="page-error">
                         <p>Страница {{ index + 1 }} не загрузилась</p>
-                        <button type="button" class="ghost-button pressable" (click)="retryPage(index, $event)">Загрузить снова</button>
+                        <button type="button" class="btn" (click)="retryPage(index, $event)">Загрузить снова</button>
                       </div>
                     } @else {
                       <img
@@ -182,6 +182,7 @@ const PRELOAD_AHEAD = 2;
                         [alt]="'Страница ' + (index + 1)"
                         [attr.loading]="index < 3 ? 'eager' : 'lazy'"
                         decoding="async"
+                        referrerpolicy="no-referrer"
                         (load)="markLoaded(index)"
                         (error)="markFailed(index)"
                       />
@@ -194,13 +195,13 @@ const PRELOAD_AHEAD = 2;
                   <strong>{{ chapter()?.currentChapter }}</strong>
                   <div class="status-actions">
                     @if (chapter()?.nextChapterId) {
-                      <button type="button" class="primary-button pressable" (click)="goToChapter(chapter()!.nextChapterId)">
+                      <button type="button" class="btn btn-accent" (click)="goToChapter(chapter()!.nextChapterId)">
                         Следующая глава
                       </button>
                     } @else {
                       <p class="end-note">Это последняя доступная глава.</p>
                     }
-                    <a class="ghost-button pressable" [routerLink]="['/app/title', mangaId()]">К тайтлу</a>
+                    <a class="btn" [routerLink]="['/app/title', mangaId()]">К тайтлу</a>
                   </div>
                 </section>
               </div>
@@ -211,13 +212,14 @@ const PRELOAD_AHEAD = 2;
                     @if (isFailed(pageIndex())) {
                       <div class="page-error">
                         <p>Страница {{ pageIndex() + 1 }} не загрузилась</p>
-                        <button type="button" class="ghost-button pressable" (click)="retryPage(pageIndex(), $event)">Загрузить снова</button>
+                        <button type="button" class="btn" (click)="retryPage(pageIndex(), $event)">Загрузить снова</button>
                       </div>
                     } @else {
                       <img
                         [src]="pageSrc(pageIndex())"
                         [alt]="'Страница ' + (pageIndex() + 1)"
                         decoding="async"
+                        referrerpolicy="no-referrer"
                         (load)="markLoaded(pageIndex())"
                         (error)="markFailed(pageIndex())"
                       />
@@ -225,7 +227,7 @@ const PRELOAD_AHEAD = 2;
                   </figure>
 
                   @for (index of preloadIndices(); track index) {
-                    <img class="preload" [src]="pageSrc(index)" alt="" aria-hidden="true" (load)="markLoaded(index)" />
+                    <img class="preload" [src]="pageSrc(index)" alt="" aria-hidden="true" referrerpolicy="no-referrer" (load)="markLoaded(index)" />
                   }
 
                   <button type="button" class="tap-zone prev" aria-label="Предыдущая страница" (click)="previousPage()"></button>
@@ -235,9 +237,9 @@ const PRELOAD_AHEAD = 2;
                     <p class="eyebrow">Конец главы</p>
                     <strong>{{ chapter()?.currentChapter }}</strong>
                     <div class="status-actions">
-                      <button type="button" class="ghost-button pressable" (click)="previousPage()">Назад к страницам</button>
+                      <button type="button" class="btn" (click)="previousPage()">Назад к страницам</button>
                       @if (chapter()?.nextChapterId) {
-                        <button type="button" class="primary-button pressable" (click)="goToChapter(chapter()!.nextChapterId)">
+                        <button type="button" class="btn btn-accent" (click)="goToChapter(chapter()!.nextChapterId)">
                           Следующая глава
                         </button>
                       } @else {
@@ -255,7 +257,7 @@ const PRELOAD_AHEAD = 2;
       <footer class="reader-bar bottom-bar">
         <button
           type="button"
-          class="chapter-button pressable"
+          class="btn chapter-button"
           [disabled]="!chapter()?.prevChapterId"
           (click)="goToChapter(chapter()?.prevChapterId ?? null)"
         >
@@ -284,7 +286,7 @@ const PRELOAD_AHEAD = 2;
 
         <button
           type="button"
-          class="chapter-button next pressable"
+          class="btn chapter-button next"
           [disabled]="!chapter()?.nextChapterId"
           (click)="goToChapter(chapter()?.nextChapterId ?? null)"
         >
@@ -299,7 +301,7 @@ const PRELOAD_AHEAD = 2;
       :host {
         display: block;
         min-height: 100vh;
-        background: #08090b;
+        background: var(--color-bg-page);
       }
 
       .reader {
@@ -316,7 +318,7 @@ const PRELOAD_AHEAD = 2;
         align-items: center;
         gap: 0.75rem;
         padding: 0.65rem clamp(0.75rem, 2vw, 1.25rem);
-        background: rgba(12, 13, 16, 0.86);
+        background: var(--color-bg-header);
         backdrop-filter: blur(18px);
         transition-property: translate, opacity;
         transition-duration: var(--duration-base);
@@ -325,12 +327,12 @@ const PRELOAD_AHEAD = 2;
 
       .top-bar {
         top: 0;
-        box-shadow: 0 1px 0 var(--line);
+        box-shadow: 0 1px 0 var(--color-separator);
       }
 
       .bottom-bar {
         bottom: 0;
-        box-shadow: 0 -1px 0 var(--line);
+        box-shadow: 0 -1px 0 var(--color-separator);
         padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
       }
 
@@ -355,69 +357,9 @@ const PRELOAD_AHEAD = 2;
         pointer-events: auto;
       }
 
-      svg {
-        width: 1.25rem;
-        height: 1.25rem;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 2;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-        flex-shrink: 0;
-      }
-
-      .icon-button,
-      .chapter-button,
-      .primary-button,
-      .ghost-button {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.4rem;
-        min-height: 2.75rem;
-        border: 1px solid transparent;
-        border-radius: 999px;
-        color: var(--text-main);
-        text-decoration: none;
-        font-weight: 700;
-      }
-
-      .icon-button {
-        width: 2.75rem;
-        flex-shrink: 0;
-        background: var(--surface-raised);
-        box-shadow: var(--shadow-border);
-      }
-
-      .icon-button.is-active {
-        background: var(--accent-soft);
-        box-shadow: 0 0 0 1px var(--accent-line);
-      }
-
-      .chapter-button,
-      .ghost-button {
-        padding: 0 1rem;
-        background: var(--surface-raised);
-        box-shadow: var(--shadow-border);
-      }
-
-      .chapter-button:disabled {
-        opacity: 0.4;
-      }
-
-      .primary-button {
-        padding: 0 1.25rem;
-        background: var(--accent-gradient);
-        box-shadow: var(--shadow-accent);
-      }
-
-      @media (hover: hover) {
-        .icon-button:hover,
-        .chapter-button:not(:disabled):hover,
-        .ghost-button:hover {
-          background: var(--surface-raised-hover);
-          box-shadow: var(--shadow-border-hover);
-        }
+      .icon-active {
+        background: var(--color-accent-subtle);
+        box-shadow: 0 0 0 1px var(--color-accent-border);
       }
 
       .bar-title {
@@ -435,7 +377,7 @@ const PRELOAD_AHEAD = 2;
       }
 
       .bar-title span {
-        color: var(--text-muted);
+        color: var(--color-text-tertiary);
         font-size: 0.88rem;
       }
 
@@ -443,19 +385,19 @@ const PRELOAD_AHEAD = 2;
         max-width: 16rem;
         min-height: 2.75rem;
         padding: 0 2.25rem 0 1rem;
-        border: 1px solid var(--line-strong);
+        border: 1px solid var(--color-border);
         border-radius: 999px;
         background:
           url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f6f7fb' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
             no-repeat right 0.85rem center / 1rem,
-          var(--surface-raised);
-        color: var(--text-main);
+          var(--color-bg-raised);
+        color: var(--color-text-primary);
         font-weight: 600;
         appearance: none;
       }
 
       .chapter-select option {
-        background: var(--bg-soft);
+        background: var(--color-bg-surface);
       }
 
       .settings-panel {
@@ -472,8 +414,8 @@ const PRELOAD_AHEAD = 2;
         overscroll-behavior: contain;
         border: 1px solid transparent;
         border-radius: 20px;
-        background: var(--surface-strong);
-        box-shadow: var(--shadow);
+        background: var(--color-bg-raised);
+        box-shadow: var(--shadow-raised);
         transform-origin: top right;
         animation: fade-in var(--duration-base) ease-out both;
       }
@@ -503,7 +445,7 @@ const PRELOAD_AHEAD = 2;
       legend,
       .range-field > span {
         margin-bottom: 0.5rem;
-        color: var(--text-muted);
+        color: var(--color-text-tertiary);
         font-size: 0.8rem;
         font-weight: 700;
         letter-spacing: 0.1em;
@@ -516,7 +458,7 @@ const PRELOAD_AHEAD = 2;
         gap: 0.25rem;
         padding: 0.25rem;
         border-radius: 14px;
-        background: rgba(0, 0, 0, 0.25);
+        background: var(--color-bg-sunken);
       }
 
       .segmented button {
@@ -524,13 +466,13 @@ const PRELOAD_AHEAD = 2;
         border: 0;
         border-radius: 10px;
         background: transparent;
-        color: var(--text-soft);
+        color: var(--color-text-secondary);
         font-weight: 700;
       }
 
       .segmented button.is-active {
-        background: var(--surface-raised-hover);
-        color: var(--text-main);
+        background: var(--color-bg-raised-hover);
+        color: var(--color-text-primary);
         box-shadow: var(--shadow-border);
       }
 
@@ -544,14 +486,14 @@ const PRELOAD_AHEAD = 2;
       }
 
       .range-field output {
-        color: var(--text-main);
+        color: var(--color-text-primary);
         font-variant-numeric: tabular-nums;
         letter-spacing: 0;
       }
 
       input[type='range'] {
         width: 100%;
-        accent-color: var(--accent);
+        accent-color: var(--color-accent-solid);
       }
 
       .toggle-field {
@@ -565,7 +507,7 @@ const PRELOAD_AHEAD = 2;
       .toggle-field input {
         width: 1.15rem;
         height: 1.15rem;
-        accent-color: var(--accent);
+        accent-color: var(--color-accent-solid);
       }
 
       .shortcuts {
@@ -573,7 +515,7 @@ const PRELOAD_AHEAD = 2;
         gap: 0.4rem;
         margin: 0;
         padding-top: 0.85rem;
-        border-top: 1px solid var(--line);
+        border-top: 1px solid var(--color-separator);
         font-size: 0.88rem;
       }
 
@@ -589,7 +531,7 @@ const PRELOAD_AHEAD = 2;
 
       .shortcuts dd {
         margin: 0;
-        color: var(--text-muted);
+        color: var(--color-text-tertiary);
         text-align: right;
       }
 
@@ -599,7 +541,7 @@ const PRELOAD_AHEAD = 2;
         min-width: 1.6rem;
         padding: 0.1rem 0.35rem;
         border-radius: 6px;
-        background: var(--surface-raised-hover);
+        background: var(--color-bg-raised-hover);
         box-shadow: var(--shadow-border);
         font-family: inherit;
         font-size: 0.8rem;
@@ -624,19 +566,19 @@ const PRELOAD_AHEAD = 2;
 
       .stage-status p {
         margin: 0;
-        color: var(--text-soft);
+        color: var(--color-text-secondary);
         line-height: 1.6;
       }
 
       .error-card {
         border: 1px solid transparent;
         border-radius: 24px;
-        background: var(--surface-strong);
-        box-shadow: var(--shadow);
+        background: var(--color-bg-raised);
+        box-shadow: var(--shadow-raised);
       }
 
       .error-card strong {
-        color: var(--text-danger);
+        color: var(--color-danger-text);
         font-size: 1.15rem;
       }
 
@@ -651,8 +593,8 @@ const PRELOAD_AHEAD = 2;
         width: 2rem;
         height: 2rem;
         border-radius: 999px;
-        border: 3px solid var(--line-strong);
-        border-top-color: var(--accent);
+        border: 3px solid var(--color-border);
+        border-top-color: var(--color-accent-solid);
         animation: spin 800ms linear infinite;
       }
 
@@ -683,7 +625,7 @@ const PRELOAD_AHEAD = 2;
       .page {
         width: 100%;
         margin: 0;
-        background: rgba(255, 255, 255, 0.03);
+        background: var(--color-bg-surface);
       }
 
       .page:not(.is-loaded) {
@@ -704,7 +646,7 @@ const PRELOAD_AHEAD = 2;
         gap: 0.75rem;
         min-height: 50vh;
         padding: 1.5rem;
-        color: var(--text-soft);
+        color: var(--color-text-secondary);
         text-align: center;
       }
 
@@ -721,8 +663,8 @@ const PRELOAD_AHEAD = 2;
         padding: 1.75rem 1.25rem;
         border: 1px solid transparent;
         border-radius: 24px;
-        background: var(--surface-strong);
-        box-shadow: var(--shadow);
+        background: var(--color-bg-raised);
+        box-shadow: var(--shadow-raised);
         text-align: center;
       }
 
@@ -732,7 +674,7 @@ const PRELOAD_AHEAD = 2;
 
       .eyebrow {
         margin: 0;
-        color: var(--text-muted);
+        color: var(--color-text-tertiary);
         font-size: 0.78rem;
         font-weight: 700;
         letter-spacing: 0.12em;
@@ -742,7 +684,7 @@ const PRELOAD_AHEAD = 2;
       .end-note {
         width: 100%;
         margin: 0;
-        color: var(--text-muted);
+        color: var(--color-text-tertiary);
       }
 
       .paged-view {
@@ -806,14 +748,14 @@ const PRELOAD_AHEAD = 2;
       }
 
       .page-label {
-        color: var(--text-muted);
+        color: var(--color-text-tertiary);
         font-size: 0.85rem;
         text-align: center;
         font-variant-numeric: tabular-nums;
       }
 
       .page-label strong {
-        color: var(--text-main);
+        color: var(--color-text-primary);
       }
 
       @media (max-width: 720px) {
@@ -872,6 +814,7 @@ export class ReaderPageComponent {
   private readonly loadedPages = signal<ReadonlySet<number>>(new Set());
   private readonly failedPages = signal<ReadonlySet<number>>(new Set());
   private readonly retryNonce = signal<Record<number, number>>({});
+  private readonly proxiedPages = signal<ReadonlySet<number>>(new Set());
 
   private readonly pageElements = viewChildren<ElementRef<HTMLElement>>('pageEl');
   private observer: IntersectionObserver | null = null;
@@ -1099,9 +1042,10 @@ export class ReaderPageComponent {
       return '';
     }
 
-    const source = this.reading.pageSource(page, this.settings().quality);
+    const viaProxy = this.proxiedPages().has(index);
+    const source = this.reading.pageSource(page, this.settings().quality, viaProxy);
     const nonce = this.retryNonce()[index];
-    return nonce ? `${source}&retry=${nonce}` : source;
+    return nonce ? `${source}${source.includes('?') ? '&' : '?'}retry=${nonce}` : source;
   }
 
   isLoaded(index: number): boolean {
@@ -1119,6 +1063,11 @@ export class ReaderPageComponent {
   }
 
   markFailed(index: number): void {
+    if (!this.proxiedPages().has(index)) {
+      this.proxiedPages.update((pages) => new Set(pages).add(index));
+      return;
+    }
+
     this.failedPages.update((pages) => new Set(pages).add(index));
   }
 
@@ -1144,6 +1093,7 @@ export class ReaderPageComponent {
     this.loadedPages.set(new Set());
     this.failedPages.set(new Set());
     this.retryNonce.set({});
+    this.proxiedPages.set(new Set());
     this.chromeVisible.set(true);
     this.scrollToTop();
 
@@ -1162,7 +1112,7 @@ export class ReaderPageComponent {
 
       this.chapter.set(chapter);
       this.state.set('ready');
-      this.title.setTitle(`${chapter.currentChapter} · ${chapter.title} — Manga-hub`);
+      this.title.setTitle(`${chapter.currentChapter} · ${chapter.title} — MangaBase`);
       this.reading.prefetchChapter(mangaId, chapter.nextChapterId);
 
       if (resumeIndex) {

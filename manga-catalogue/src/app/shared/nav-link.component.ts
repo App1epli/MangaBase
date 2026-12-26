@@ -19,35 +19,32 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
   styles: [
     `
       .nav-link {
+        position: relative;
         display: inline-flex;
         align-items: center;
-        justify-content: center;
-        min-height: 2.9rem;
-        padding: 0.75rem 1.15rem;
-        border-radius: 999px;
-        border: 1px solid transparent;
-        background: var(--surface-raised);
-        color: var(--text-soft);
-        text-decoration: none;
+        min-height: 2.5rem;
+        padding: 0 0.85rem;
+        border-radius: var(--radius-pill);
+        color: var(--color-text-tertiary);
+        font-size: 0.95rem;
         font-weight: 700;
-        letter-spacing: 0.02em;
+        text-decoration: none;
         white-space: nowrap;
-        transition-property: background-color, color, box-shadow;
+        transition-property: background-color, color;
         transition-duration: var(--duration-fast);
         transition-timing-function: ease-out;
       }
 
-      @media (hover: hover) {
-        .nav-link:hover {
-          background: var(--surface-raised-hover);
-          color: var(--text-main);
-        }
+      .nav-link.is-active {
+        background: var(--color-bg-raised);
+        color: var(--color-text-primary);
+        box-shadow: var(--shadow-border);
       }
 
-      .nav-link.is-active {
-        background: var(--accent-gradient);
-        color: #ffffff;
-        box-shadow: var(--shadow-accent);
+      @media (hover: hover) {
+        .nav-link:not(.is-active):hover {
+          color: var(--color-text-primary);
+        }
       }
     `
   ],

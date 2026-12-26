@@ -10,10 +10,11 @@ import {
   inject,
   signal
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 
 import { MangaEntry } from '../../core/manga-data';
 import { MangaStoreService } from '../../core/manga-store.service';
+import { PosterCardComponent } from '../../shared/poster-card.component';
 
 type SortMode = 'popularity' | 'newest' | 'alphabetical';
 type ChapterBucket = 'any' | 'lt20' | 'lt50' | 'gte50' | 'gte100';
@@ -24,223 +25,496 @@ const SUGGESTION_LIMIT = 10;
 @Component({
   selector: 'app-catalog-page',
   standalone: true,
-  imports: [RouterLink],
+  imports: [PosterCardComponent],
   template: `
-    <section class="catalog-page">
-      <header class="hero">
-        <p class="eyebrow">Manga Hub</p>
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">Библиотека</p>
         <h1>Каталог</h1>
-        <p class="subcopy">Поиск работает по всему API, жанры можно комбинировать, лента грузится вниз автоматически.</p>
-      </header>
+      </div>
+      <p class="count tabular" aria-live="polite">
+        <strong>{{ filteredManga().length }}</strong>
+        {{ activeQuery() ? 'по запросу «' + activeQuery() + '»' : 'тайтлов загружено' }}
+      </p>
+    </header>
 
-      <section class="toolbar">
-        <div class="row">
-          @for (option of sortOptions; track option.id) {
-            <button type="button" class="pill" [class.active]="selectedSort() === option.id" (click)="updateSort(option.id)">
-              {{ option.label }}
-            </button>
-          }
+    <div class="toolbar">
+      <div class="sort" role="group" aria-label="Сортировка">
+        @for (option of sortOptions; track option.id) {
+          <button
+            type="button"
+            class="sort-option"
+            [class.is-active]="selectedSort() === option.id"
+            [attr.aria-pressed]="selectedSort() === option.id"
+            (click)="updateSort(option.id)"
+          >
+            {{ option.label }}
+          </button>
+        }
+      </div>
 
-          <button type="button" class="pill filter-btn" [attr.aria-expanded]="isFilterPanelOpen()" (click)="toggleFilterPanel()">Фильтры</button>
-        </div>
+      <button
+        type="button"
+        class="btn btn-sm filters-toggle"
+        aria-controls="catalog-filters"
+        [attr.aria-expanded]="isFilterPanelOpen()"
+        (click)="toggleFilterPanel()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+        Фильтры
+        @if (activeFilterCount()) {
+          <span class="filter-count tabular">{{ activeFilterCount() }}</span>
+        }
+      </button>
+    </div>
 
-        <div class="row">
-          <button type="button" class="pill" [class.active]="isAllGenresActive()" (click)="clearGenres()">Все жанры</button>
-          @for (genre of topGenreRail(); track genre) {
-            <button type="button" class="pill" [class.active]="hasActiveGenre(genre)" (click)="toggleGenre(genre)">
-              {{ genre }}
-            </button>
-          }
-        </div>
-      </section>
+    <div class="genre-rail" role="group" aria-label="Популярные жанры">
+      <button type="button" class="chip" [attr.aria-pressed]="isAllGenresActive()" (click)="clearGenres()">Все жанры</button>
+      @for (genre of topGenreRail(); track genre) {
+        <button type="button" class="chip" [attr.aria-pressed]="hasActiveGenre(genre)" (click)="toggleGenre(genre)">
+          <svg class="chip-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+          {{ genre }}
+        </button>
+      }
+    </div>
 
-      <section class="layout">
-        <main class="feed">
-          <div class="stats">
-            <div>
-              <strong>{{ filteredManga().length }}</strong>
-              <span>тайтлов найдено</span>
-            </div>
-            <div>
-              <strong>{{ store.currentPage() }} / {{ store.totalPages() }}</strong>
-              <span>{{ activeQuery() ? 'страниц поиска собрано' : 'страниц каталога собрано' }}</span>
-            </div>
-          </div>
-
-          <section class="grid">
-            @for (item of filteredManga(); track item.id) {
-              <a class="card" [routerLink]="['/app/title', item.id]">
-                <div class="poster">
-                  <img class="content-image" [src]="item.image" [alt]="item.title" loading="lazy" />
-                  <span class="badge">★ {{ ratingFor(item) }}</span>
-                </div>
-                <p class="meta">{{ item.year }} · {{ item.genre.join(', ') }}</p>
-                <h3>{{ item.title }}</h3>
-                <p class="copy">{{ item.synopsis }}</p>
-              </a>
-            } @empty {
-              <article class="empty">
-                <strong>Ничего не найдено</strong>
-                <p>Попробуйте изменить поисковый запрос или фильтры справа.</p>
-              </article>
-            }
-          </section>
-
-          @if (filteredManga().length) {
-            <div class="feed-state">
-              @if (store.isLoading() && store.currentPage() > 1) {
-                <p>Подгружаем еще карточки...</p>
-              } @else if (store.hasMoreCatalogPages()) {
-                <p>Листайте вниз, чтобы продолжить ленту.</p>
-              } @else {
-                <p>Вы долистали до конца текущей выдачи.</p>
+    <div class="layout">
+      <section class="results" aria-label="Результаты">
+        <div class="grid">
+          @for (item of filteredManga(); track item.id) {
+            <app-poster-card [item]="item" />
+          } @empty {
+            @if (store.isLoading()) {
+              @for (i of placeholders; track i) {
+                <div class="skeleton poster-skeleton" aria-hidden="true"></div>
               }
-            </div>
-          }
-        </main>
-
-        <aside class="sidebar" [class.open]="isFilterPanelOpen()">
-          <section class="panel">
-            <div class="panel-head">
-              <h2>Поиск</h2>
-              <button type="button" class="link" (click)="resetFilters()">Сбросить</button>
-            </div>
-
-            <label class="search">
-              <input
-                type="search"
-                placeholder="Поиск по названию"
-                [value]="searchQuery()"
-                (focus)="isSearchFocused.set(true)"
-                (blur)="hideSearchSuggestions()"
-                (input)="updateSearch($event)"
-              />
-            </label>
-
-            <p class="hint">Ищем по всем тайтлам API, а не только по тем, что уже были на странице.</p>
-
-            @if (searchSuggestions().length) {
-              <div class="suggestions">
-                @for (item of searchSuggestions(); track item.id) {
-                  <button type="button" class="suggestion" (mousedown)="applySuggestion(item.title)">
-                    <span>{{ item.title }}</span>
-                    <small>{{ item.genre.join(', ') }} · {{ item.year }}</small>
-                  </button>
-                }
+            } @else {
+              <div class="empty">
+                <strong>Ничего не найдено</strong>
+                <p>Измените запрос или снимите часть фильтров.</p>
+                <button type="button" class="btn btn-sm" (click)="resetFilters()">Сбросить фильтры</button>
               </div>
             }
-          </section>
+          }
+        </div>
 
-          <section class="panel">
-            <div class="panel-head">
-              <h2>Жанры</h2>
-              <button type="button" class="link" (click)="clearGenres()">Сбросить</button>
-            </div>
-
-            <label class="search mini">
-              <input
-                type="search"
-                placeholder='Поиск по "Жанры"'
-                [value]="genreSearchQuery()"
-                (input)="updateGenreSearch($event)"
-              />
-            </label>
-
-            <div class="genre-list">
-              @for (genre of sidebarGenres(); track genre) {
-                <button type="button" class="genre-item" [class.active]="hasActiveGenre(genre)" [attr.aria-pressed]="hasActiveGenre(genre)" (click)="toggleGenre(genre)">
-                  <span class="check"></span>
-                  <span>{{ genre }}</span>
-                </button>
-              }
-            </div>
-          </section>
-
-          <section class="panel">
-            <h2>Год</h2>
-            <div class="chips">
-              @for (year of yearOptions(); track year) {
-                <button type="button" class="pill" [class.active]="selectedYear() === year" (click)="updateYear(year)">
-                  {{ year }}
-                </button>
-              }
-            </div>
-          </section>
-
-          <section class="panel">
-            <h2>Статус</h2>
-            <div class="chips">
-              @for (status of statusOptions; track status) {
-                <button type="button" class="pill" [class.active]="selectedStatus() === status" (click)="selectedStatus.set(status)">
-                  {{ status }}
-                </button>
-              }
-            </div>
-          </section>
-
-          <section class="panel">
-            <h2>Количество глав</h2>
-            <div class="chips">
-              @for (bucket of chapterOptions; track bucket.id) {
-                <button type="button" class="pill" [class.active]="selectedChapterBucket() === bucket.id" (click)="selectedChapterBucket.set(bucket.id)">
-                  {{ bucket.label }}
-                </button>
-              }
-            </div>
-          </section>
-        </aside>
+        @if (filteredManga().length) {
+          <p class="feed-state muted" role="status">
+            @if (store.isLoading()) {
+              Подгружаем ещё…
+            } @else if (store.hasMoreCatalogPages()) {
+              Листайте ниже, чтобы загрузить ещё
+            } @else {
+              Это всё, что нашлось
+            }
+          </p>
+        }
       </section>
-    </section>
+
+      <aside id="catalog-filters" class="filters card" [class.open]="isFilterPanelOpen()" aria-label="Фильтры">
+        <div class="filters-head">
+          <h2>Фильтры</h2>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="resetFilters()">Сбросить</button>
+        </div>
+
+        <section class="filter-group">
+          <label class="group-label" for="catalog-search">Название</label>
+          <div class="search-wrap">
+            <input
+              id="catalog-search"
+              class="input"
+              type="search"
+              placeholder="Например, Berserk"
+              autocomplete="off"
+              [value]="searchQuery()"
+              (focus)="isSearchFocused.set(true)"
+              (blur)="hideSearchSuggestions()"
+              (input)="updateSearch($event)"
+            />
+            @if (searchSuggestions().length) {
+              <ul class="suggestions" role="listbox" aria-label="Подсказки">
+                @for (item of searchSuggestions(); track item.id) {
+                  <li>
+                    <button type="button" class="suggestion" (mousedown)="applySuggestion(item.title)">
+                      <span>{{ item.title }}</span>
+                      <small>{{ item.genre.slice(0, 2).join(', ') }} · {{ item.year }}</small>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        </section>
+
+        <section class="filter-group">
+          <label class="group-label" for="genre-search">Жанры</label>
+          <input
+            id="genre-search"
+            class="input"
+            type="search"
+            placeholder="Найти жанр"
+            [value]="genreSearchQuery()"
+            (input)="updateGenreSearch($event)"
+          />
+          <div class="genre-list">
+            @for (genre of sidebarGenres(); track genre) {
+              <label class="check-row">
+                <input type="checkbox" [checked]="hasActiveGenre(genre)" (change)="toggleGenre(genre)" />
+                <span>{{ genre }}</span>
+              </label>
+            } @empty {
+              <p class="muted">Жанр не найден</p>
+            }
+          </div>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="group-label">Год</h3>
+          <select class="input" [value]="selectedYear()" (change)="onYearChange($event)" aria-label="Год выпуска">
+            @for (year of yearOptions(); track year) {
+              <option [value]="year">{{ year === 'All Years' ? 'Любой год' : year }}</option>
+            }
+          </select>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="group-label">Статус</h3>
+          <div class="chips">
+            @for (status of statusOptions; track status) {
+              <button type="button" class="chip" [attr.aria-pressed]="selectedStatus() === status" (click)="selectedStatus.set(status)">
+                {{ statusLabels[status] }}
+              </button>
+            }
+          </div>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="group-label">Глав</h3>
+          <div class="chips">
+            @for (bucket of chapterOptions; track bucket.id) {
+              <button type="button" class="chip" [attr.aria-pressed]="selectedChapterBucket() === bucket.id" (click)="selectedChapterBucket.set(bucket.id)">
+                {{ bucket.label }}
+              </button>
+            }
+          </div>
+        </section>
+      </aside>
+    </div>
   `,
   styles: [
     `
-      .catalog-page { display:grid; gap:1.4rem; padding-bottom:2rem; }
-      .hero, .toolbar, .feed, .sidebar { border:1px solid rgba(255,255,255,.07); background:rgba(18,20,25,.9); box-shadow:0 24px 56px rgba(0,0,0,.26); border-radius:28px; }
-      .hero { display:grid; gap:.8rem; justify-items:center; text-align:center; padding:2rem 1rem .8rem; }
-      .eyebrow, .meta, .copy, .hint, .stats span, .suggestion small { color:rgba(246,247,251,.58); }
-      .eyebrow { margin:0; font-size:.82rem; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
-      h1, h2, h3, p, strong, small { margin:0; }
-      .hero h1 { font-size:clamp(3rem,5vw,4.2rem); line-height:.95; }
-      .subcopy { max-width:46rem; color:rgba(246,247,251,.7); line-height:1.65; }
-      .toolbar { display:grid; gap:.9rem; padding:1.2rem; }
-      .row, .chips, .genre-list { display:flex; gap:.7rem; flex-wrap:wrap; }
-      .pill, .genre-item, .suggestion { border:1px solid rgba(255,255,255,.08); border-radius:999px; background:rgba(255,255,255,.03); color:#f6f7fb; }
-      .pill { min-height:2.9rem; padding:0 1rem; font-weight:700; }
-      .pill.active, .genre-item.active { border-color:rgba(79,140,255,.32); background:rgba(79,140,255,.16); }
-      .layout { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:1.2rem; align-items:start; }
-      .feed { display:grid; gap:1.1rem; padding:1.2rem; }
-      .stats { display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
-      .stats strong { display:block; font-size:1.9rem; }
-      .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(175px,1fr)); gap:1.15rem; }
-      .card { color:inherit; text-decoration:none; }
-      .poster { position:relative; overflow:hidden; aspect-ratio:.72; margin-bottom:.8rem; border-radius:22px; background:rgba(255,255,255,.04); }
-      .poster img { width:100%; height:100%; object-fit:cover; transition:transform 250ms var(--ease-out); }
-      @media (hover:hover) and (prefers-reduced-motion:no-preference) { .card:hover .poster img { transform:scale(1.03); } }
-      @media (hover:hover) { .pill:hover, .genre-item:hover, .suggestion:hover { background:var(--surface-raised-hover); } .link:hover { color:var(--text-main); } }
-      .pill, .genre-item, .suggestion { transition-property:background-color, border-color, scale; transition-duration:var(--duration-fast); transition-timing-function:ease-out; }
-      .pill:active, .genre-item:active { scale:.96; }
-      .card:focus-visible { outline-offset:4px; border-radius:22px; }
-      .poster::after { content:''; position:absolute; inset:auto 0 0; height:40%; background:linear-gradient(180deg,transparent,rgba(9,10,12,.8)); }
-      .badge { position:absolute; right:.75rem; bottom:.75rem; z-index:1; padding:.42rem .7rem; border-radius:999px; background:rgba(255,255,255,.18); backdrop-filter:blur(12px); font-weight:800; }
-      .card h3 { margin-top:.35rem; font-size:1.12rem; line-height:1.28; }
-      .copy { margin-top:.45rem; line-height:1.55; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-      .empty, .panel { display:grid; gap:.75rem; padding:1rem; border-radius:22px; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.05); }
-      .feed-state { display:flex; justify-content:center; }
-      .feed-state p { padding:.9rem 1.2rem; border-radius:999px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.06); color:rgba(246,247,251,.72); }
-      .sidebar { position:sticky; top:6.4rem; display:grid; gap:1rem; padding:1rem; max-height:calc(100vh - 7.4rem); overflow:auto; overscroll-behavior:contain; }
-      .panel-head { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
-      .link { border:0; background:transparent; color:rgba(246,247,251,.68); font-weight:700; }
-      .search input { width:100%; min-height:3.1rem; padding:0 1rem; border:1px solid rgba(255,255,255,.07); border-radius:16px; background:rgba(255,255,255,.03); color:#fff; }
-      .mini input { min-height:2.9rem; }
-      .search input::placeholder { color:rgba(246,247,251,.4); }
-      .suggestions { display:grid; gap:.55rem; }
-      .suggestion { display:grid; gap:.15rem; padding:.8rem .95rem; border-radius:16px; text-align:left; }
-      .genre-list { display:grid; max-height:22rem; overflow:auto; padding-right:.2rem; }
-      .genre-item { display:flex; align-items:center; gap:.75rem; min-height:3rem; padding:0 1rem; border-radius:18px; text-align:left; font-weight:700; }
-      .check { width:1.05rem; height:1.05rem; border-radius:8px; border:1px solid rgba(79,140,255,.44); background:rgba(0,0,0,.12); }
-      .genre-item.active .check { background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 75% no-repeat; border-color:var(--accent); }
-      @media (max-width:1180px) { .layout { grid-template-columns:1fr; } .sidebar { position:static; max-height:none; display:none; } .sidebar.open { display:grid; } }
-      @media (max-width:720px) { .hero { justify-items:start; text-align:left; padding-top:1rem; } .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+      :host {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.25rem;
+      }
+
+      .page-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+
+      .page-head .eyebrow {
+        margin-bottom: 0.4rem;
+      }
+
+      h1 {
+        font-size: clamp(1.8rem, 3.5vw, 2.6rem);
+      }
+
+      .count {
+        color: var(--color-text-tertiary);
+        font-weight: 600;
+      }
+
+      .count strong {
+        color: var(--color-text-primary);
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .sort {
+        display: inline-flex;
+        gap: 0.25rem;
+        padding: 0.25rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-bg-surface);
+        box-shadow: var(--shadow-border);
+      }
+
+      .sort-option {
+        min-height: 2.25rem;
+        padding: 0 0.95rem;
+        border: 0;
+        border-radius: var(--radius-pill);
+        background: transparent;
+        color: var(--color-text-tertiary);
+        font-size: 0.875rem;
+        font-weight: 700;
+        transition-property: background-color, color;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: ease-out;
+      }
+
+      .sort-option.is-active {
+        background: var(--color-bg-active);
+        color: var(--color-text-primary);
+      }
+
+      @media (hover: hover) {
+        .sort-option:not(.is-active):hover {
+          color: var(--color-text-primary);
+        }
+      }
+
+      .filters-toggle {
+        display: none;
+      }
+
+      .filter-count {
+        display: grid;
+        place-items: center;
+        min-width: 1.35rem;
+        height: 1.35rem;
+        padding: 0 0.3rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-accent-solid);
+        color: var(--color-text-on-accent);
+        font-size: 0.75rem;
+      }
+
+      .genre-rail {
+        display: flex;
+        gap: 0.5rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 0.25rem;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 19rem;
+        gap: 1.5rem;
+        align-items: start;
+        margin-top: 0.5rem;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+        gap: 1.75rem 1.1rem;
+      }
+
+      .poster-skeleton {
+        aspect-ratio: 5 / 7;
+      }
+
+      .empty {
+        grid-column: 1 / -1;
+        display: grid;
+        justify-items: start;
+        gap: 0.5rem;
+        padding: 2rem;
+        border-radius: var(--radius-xl);
+        background: var(--color-bg-surface);
+        box-shadow: var(--shadow-border);
+      }
+
+      .empty p {
+        color: var(--color-text-secondary);
+      }
+
+      .empty .btn {
+        margin-top: 0.5rem;
+      }
+
+      .feed-state {
+        margin-top: 2rem;
+        text-align: center;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      .filters {
+        position: sticky;
+        top: calc(var(--header-height) + 1rem);
+        display: grid;
+        gap: 1.5rem;
+        max-height: calc(100vh - var(--header-height) - 2rem);
+        padding: 1.25rem;
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+      }
+
+      .filters-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .filters-head h2 {
+        font-size: 1.05rem;
+      }
+
+      .filter-group {
+        display: grid;
+        gap: 0.65rem;
+      }
+
+      .group-label {
+        color: var(--color-text-tertiary);
+        font-family: var(--font-body);
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .search-wrap {
+        position: relative;
+      }
+
+      .suggestions {
+        position: absolute;
+        top: calc(100% + 0.35rem);
+        left: 0;
+        right: 0;
+        z-index: 5;
+        display: grid;
+        margin: 0;
+        padding: 0.35rem;
+        list-style: none;
+        border-radius: var(--radius-md);
+        background: var(--color-bg-raised);
+        box-shadow: var(--shadow-raised);
+        max-height: 18rem;
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+
+      .suggestion {
+        display: grid;
+        gap: 0.1rem;
+        width: 100%;
+        padding: 0.55rem 0.65rem;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        text-align: left;
+      }
+
+      .suggestion span {
+        font-weight: 700;
+      }
+
+      .suggestion small {
+        color: var(--color-text-tertiary);
+      }
+
+      @media (hover: hover) {
+        .suggestion:hover {
+          background: var(--color-bg-raised-hover);
+        }
+      }
+
+      .genre-list {
+        display: grid;
+        gap: 0.1rem;
+        max-height: 16rem;
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+      }
+
+      .check-row {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        min-height: 2.25rem;
+        padding: 0 0.5rem;
+        border-radius: var(--radius-sm);
+        color: var(--color-text-secondary);
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .check-row input {
+        width: 1rem;
+        height: 1rem;
+        accent-color: var(--color-accent-solid);
+      }
+
+      .check-row:has(input:checked) {
+        color: var(--color-text-primary);
+      }
+
+      @media (hover: hover) {
+        .check-row:hover {
+          background: var(--color-bg-raised);
+        }
+      }
+
+      select.input {
+        appearance: none;
+        padding-right: 2.25rem;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a09a97' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+            no-repeat right 0.8rem center / 1rem,
+          var(--color-bg-sunken);
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+
+      @media (max-width: 1100px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+
+        .filters-toggle {
+          display: inline-flex;
+        }
+
+        .filters {
+          position: static;
+          order: -1;
+          max-height: none;
+          display: none;
+        }
+
+        .filters.open {
+          display: grid;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 1.25rem 0.75rem;
+        }
+
+        .sort {
+          width: 100%;
+        }
+
+        .sort-option {
+          flex: 1;
+          padding: 0 0.5rem;
+        }
+      }
     `
   ],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -257,6 +531,13 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
     { id: 'alphabetical' as const, label: 'По алфавиту' }
   ];
   readonly statusOptions = ['Все', 'Reading', 'Completed', 'Plan to Read'] as const;
+  readonly statusLabels: Record<(typeof this.statusOptions)[number], string> = {
+    Все: 'Любой',
+    Reading: 'Читаю',
+    Completed: 'Завершено',
+    'Plan to Read': 'В планах'
+  };
+  readonly placeholders = Array.from({ length: 12 }, (_, index) => index);
   readonly chapterOptions = [
     { id: 'any' as const, label: 'Любое' },
     { id: 'lt20' as const, label: '<20' },
@@ -281,11 +562,18 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
   readonly searchQuery = signal('');
   readonly genreSearchQuery = signal('');
   readonly isSearchFocused = signal(false);
-  readonly isFilterPanelOpen = signal(true);
+  readonly isFilterPanelOpen = signal(false);
 
   private searchDebounceHandle: number | null = null;
 
   readonly activeQuery = computed(() => this.searchQuery().trim());
+  readonly activeFilterCount = computed(
+    () =>
+      this.selectedGenres().length +
+      (this.selectedYear() !== 'All Years' ? 1 : 0) +
+      (this.selectedStatus() !== 'Все' ? 1 : 0) +
+      (this.selectedChapterBucket() !== 'any' ? 1 : 0)
+  );
   readonly yearOptions = computed(() => [
     'All Years',
     ...new Set(this.store.mangaLibrary().map((item) => item.year).sort((a, b) => b - a).map(String))
@@ -340,6 +628,8 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
     if (!this.isBrowser) return;
     this.route.queryParamMap.subscribe((params) => {
       this.searchQuery.set(params.get('query') ?? '');
+      const genre = params.get('genre');
+      this.selectedGenres.set(genre ? [genre] : []);
       this.reloadFeed(true);
     });
   }
@@ -374,6 +664,7 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
   }
 
   updateYear(year: string): void { this.selectedYear.set(year); this.scrollToTop(); }
+  onYearChange(event: Event): void { this.updateYear((event.target as HTMLSelectElement).value); }
   updateGenreSearch(event: Event): void { this.genreSearchQuery.set((event.target as HTMLInputElement).value); }
 
   updateSearch(event: Event): void {
@@ -407,10 +698,6 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
     this.reloadFeed(true);
   }
 
-  ratingFor(item: MangaEntry): string {
-    const score = Math.min(9.9, 6.2 + Math.log10(Math.max(item.popularity, 1)) * 0.62);
-    return score.toFixed(1);
-  }
 
   private scheduleSearchReload(): void {
     if (!this.isBrowser) { this.reloadFeed(true); return; }

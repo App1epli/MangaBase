@@ -1,5 +1,15 @@
 import { isPlatformBrowser } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, PLATFORM_ID, inject, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  HostListener,
+  OnInit,
+  PLATFORM_ID,
+  inject,
+  signal,
+  viewChild
+} from '@angular/core';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 
 import { MangaStoreService } from '../../core/manga-store.service';
@@ -11,186 +21,103 @@ import { NavLinkComponent } from '../../shared/nav-link.component';
   imports: [NavLinkComponent, RouterLink, RouterOutlet],
   template: `
     <a class="skip-link" href="#main">Перейти к содержимому</a>
-    <div class="shell">
-      <header class="app-header">
-        <div class="header-primary">
-          <a class="brand" routerLink="/app">
-            <span class="brand-mark" aria-hidden="true"></span>
-            <span class="brand-copy">
-              <strong>Manga-hub</strong>
-            </span>
-          </a>
 
-          <nav class="app-nav" aria-label="Основная навигация">
-            <app-nav-link route="/app" label="Главная" [exact]="true" />
-            <app-nav-link route="/app/catalog" label="Каталог" />
-            <app-nav-link route="/app/profile" label="Профиль" />
-          </nav>
-        </div>
+    <header class="app-header">
+      <div class="header-inner">
+        <a class="brand" routerLink="/app" aria-label="MangaBase — на главную">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="9" />
+            <path d="M9 10.5c2.6-1 5-.6 7 1.2v11.3c-2-1.8-4.4-2.2-7-1.2zM23 10.5c-2.6-1-5-.6-7 1.2v11.3c2-1.8 4.4-2.2 7-1.2z" />
+          </svg>
+          <span>MangaBase</span>
+        </a>
 
-        <div class="header-tools">
-          <label class="search-field" aria-label="Поиск">
-            <span class="search-icon" aria-hidden="true"></span>
-            <input #searchInput type="search" placeholder="Что ищем, семпай?" [value]="searchQuery()" (input)="onSearch($event)" />
-            <kbd class="search-hint" aria-hidden="true">/</kbd>
-          </label>
+        <nav class="app-nav" aria-label="Основная навигация">
+          <app-nav-link route="/app" label="Главная" [exact]="true" />
+          <app-nav-link route="/app/catalog" label="Каталог" />
+          <app-nav-link route="/app/profile" label="Профиль" />
+        </nav>
 
+        <label class="search-field">
+          <span class="sr-only">Поиск манги</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input
+            #searchInput
+            type="search"
+            placeholder="Поиск манги"
+            [value]="searchQuery()"
+            (input)="onSearch($event)"
+          />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+
+        <div class="account">
           @if (store.isAuthenticated()) {
-            <a class="account-link" routerLink="/app/profile">{{ store.userName() }}</a>
-            <button type="button" class="ghost-action" (click)="logout()">Выйти</button>
+            <a class="avatar" routerLink="/app/profile" [attr.aria-label]="'Профиль: ' + store.userName()">
+              {{ store.userName().charAt(0).toUpperCase() }}
+            </a>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="logout()">Выйти</button>
           } @else {
-            <a class="primary-action" routerLink="/login">Вход/Регистрация</a>
+            <a class="btn btn-accent btn-sm" routerLink="/login">Войти</a>
           }
         </div>
-      </header>
+      </div>
 
       @if (store.isLoading()) {
-        <p class="status-banner">Подгружаем каталог и обложки из MangaHook...</p>
+        <div class="progress" role="status">
+          <span class="sr-only">Загружаем каталог…</span>
+        </div>
       }
+    </header>
 
-      @if (store.errorMessage()) {
-        <p class="error-banner">{{ store.errorMessage() }}</p>
-      }
+    @if (store.errorMessage()) {
+      <div class="page error-wrap">
+        <p class="notice notice-danger" role="alert">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.01" /></svg>
+          <span class="error-text">{{ store.errorMessage() }}</span>
+          <button type="button" class="btn btn-sm" (click)="store.retryCatalog()">Повторить</button>
+        </p>
+      </div>
+    }
 
-      <main id="main" class="shell-content">
-        <router-outlet />
-      </main>
-    </div>
+    <main id="main" class="page">
+      <router-outlet />
+    </main>
+
+    <footer class="page app-footer">
+      <span>MangaBase</span>
+      <span class="muted">Данные и изображения — MangaDex</span>
+    </footer>
   `,
   styles: [
     `
-      .shell {
+      :host {
+        display: flex;
+        flex-direction: column;
         min-height: 100vh;
-        padding: 1.4rem clamp(1rem, 2vw, 1.8rem) 2rem;
       }
 
-      .app-header {
-        position: sticky;
-        top: 0.8rem;
-        z-index: 20;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        padding: 0.95rem 1.15rem;
-        border-radius: 24px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(17, 19, 24, 0.86);
-        backdrop-filter: blur(18px);
-        box-shadow: 0 20px 48px rgba(0, 0, 0, 0.28);
+      .page {
+        width: min(100%, var(--page-width));
+        margin: 0 auto;
+        padding-inline: var(--page-gutter);
       }
 
-      .header-primary,
-      .header-tools {
-        display: flex;
-        align-items: center;
-        gap: 0.9rem;
-      }
-
-      .header-primary {
+      main.page {
         flex: 1;
-        min-width: 0;
-      }
-
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.85rem;
-        min-width: fit-content;
-        color: #ffffff;
-        text-decoration: none;
-      }
-
-      .brand-copy {
-        display: block;
-      }
-
-      .brand-copy strong {
-        display: block;
-        font-size: 1rem;
-      }
-
-      .brand-mark {
-        position: relative;
-        width: 3.1rem;
-        height: 3.1rem;
-        flex-shrink: 0;
-        border-radius: 999px;
-        background: linear-gradient(145deg, #ffffff, #d9dde8);
-        box-shadow:
-          inset -10px -10px 18px rgba(0, 0, 0, 0.08),
-          0 14px 30px rgba(0, 0, 0, 0.3);
-      }
-
-      .brand-mark::before,
-      .brand-mark::after {
-        content: '';
-        position: absolute;
-        border-radius: 999px;
-        background: #101114;
-      }
-
-      .brand-mark::before {
-        inset: 0.52rem 1.28rem 1.54rem 0.7rem;
-        transform: rotate(-18deg);
-      }
-
-      .brand-mark::after {
-        inset: 1.56rem 0.72rem 0.48rem 1.34rem;
-        transform: rotate(-18deg);
-      }
-
-      .app-nav {
-        display: flex;
-        align-items: center;
-        gap: 0.45rem;
-        min-width: 0;
-        overflow-x: auto;
-      }
-
-      .app-nav::-webkit-scrollbar {
-        display: none;
-      }
-
-      .search-field {
-        display: flex;
-        align-items: center;
-        gap: 0.8rem;
-        width: min(22rem, 100%);
-        min-height: 3rem;
-        padding: 0 1rem;
-        border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        background: rgba(255, 255, 255, 0.04);
-      }
-
-      .search-field:focus-within {
-        border-color: var(--accent-line);
-        background: var(--surface-raised-hover);
-      }
-
-      .search-hint {
-        display: inline-grid;
-        place-items: center;
-        min-width: 1.5rem;
-        height: 1.5rem;
-        border-radius: 6px;
-        background: var(--surface-raised-hover);
-        color: var(--text-muted);
-        font: inherit;
-        font-size: 0.8rem;
-        font-weight: 700;
+        padding-top: 1.75rem;
+        padding-bottom: 3rem;
       }
 
       .skip-link {
-        position: absolute;
+        position: fixed;
         top: 0.5rem;
         left: 0.5rem;
         z-index: 100;
         padding: 0.75rem 1rem;
-        border-radius: 12px;
-        background: var(--accent);
-        color: #ffffff;
+        border-radius: var(--radius-md);
+        background: var(--color-accent-solid);
+        color: var(--color-text-on-accent);
         font-weight: 700;
         text-decoration: none;
         translate: 0 -200%;
@@ -200,141 +127,216 @@ import { NavLinkComponent } from '../../shared/nav-link.component';
         translate: 0 0;
       }
 
-      .search-field input {
-        width: 100%;
-        min-height: 2.75rem;
-        border: 0;
-        outline: 0;
-        color: #ffffff;
-        background: transparent;
+      .app-header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: var(--color-bg-header);
+        backdrop-filter: blur(16px) saturate(140%);
+        box-shadow: 0 1px 0 var(--color-separator);
       }
 
-      .search-field input::placeholder {
-        color: rgba(246, 247, 251, 0.56);
+      .header-inner {
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+        width: min(100%, var(--page-width));
+        min-height: var(--header-height);
+        margin: 0 auto;
+        padding-inline: var(--page-gutter);
       }
 
-      .search-icon {
-        position: relative;
-        width: 1rem;
-        height: 1rem;
-        flex-shrink: 0;
-        border: 2px solid rgba(255, 255, 255, 0.72);
-        border-radius: 999px;
-      }
-
-      .search-icon::after {
-        content: '';
-        position: absolute;
-        width: 0.42rem;
-        height: 0.12rem;
-        right: -0.28rem;
-        bottom: -0.12rem;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.72);
-        transform: rotate(45deg);
-      }
-
-      .account-link,
-      .ghost-action,
-      .primary-action {
+      .brand {
         display: inline-flex;
         align-items: center;
-        justify-content: center;
-        min-height: 3rem;
-        border-radius: 999px;
+        gap: 0.6rem;
+        color: var(--color-text-primary);
+        font-family: var(--font-display);
+        font-size: 1.05rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
         text-decoration: none;
-        font-weight: 700;
+        border-radius: var(--radius-sm);
       }
 
-      .account-link,
-      .ghost-action {
-        padding: 0 1rem;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(255, 255, 255, 0.04);
-        color: #ffffff;
+      .brand-mark {
+        width: 2rem;
+        height: 2rem;
       }
 
-      .ghost-action {
-        font: inherit;
+      .brand-mark rect {
+        fill: var(--color-accent-solid);
       }
 
-      .primary-action {
-        padding: 0 1.25rem;
-        background: var(--accent-gradient);
-        color: #ffffff;
-        box-shadow: var(--shadow-accent);
+      .brand-mark path {
+        fill: var(--color-text-on-accent);
       }
 
-      .account-link,
-      .ghost-action,
-      .primary-action {
-        transition-property: background-color, scale;
+      .app-nav {
+        display: flex;
+        gap: 0.25rem;
+      }
+
+      .search-field {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex: 1;
+        max-width: 26rem;
+        min-height: 2.5rem;
+        margin-left: auto;
+        padding: 0 0.5rem 0 0.85rem;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-pill);
+        background: var(--color-bg-sunken);
+        color: var(--color-text-tertiary);
+        transition-property: border-color;
         transition-duration: var(--duration-fast);
         transition-timing-function: ease-out;
       }
 
-      .account-link:active,
-      .ghost-action:active,
-      .primary-action:active {
-        scale: 0.96;
+      .search-field:focus-within {
+        border-color: var(--color-accent-solid);
       }
 
-      @media (hover: hover) {
-        .account-link:hover,
-        .ghost-action:hover {
-          background: var(--surface-raised-hover);
-        }
+      .search-field input {
+        flex: 1;
+        min-width: 0;
+        min-height: 2.5rem;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--color-text-primary);
       }
 
-      .shell-content {
-        width: min(100%, 1440px);
-        margin: 0 auto;
-        padding-top: 1.35rem;
+      .search-field input::placeholder {
+        color: var(--color-text-disabled);
       }
 
-      .status-banner,
-      .error-banner {
-        width: min(100%, 1440px);
-        margin: 1rem auto 0;
-        padding: 0.95rem 1rem;
-        border-radius: 16px;
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        background: rgba(255, 255, 255, 0.04);
+      .search-field:has(input:focus-visible) {
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: 2px;
+      }
+
+      kbd {
+        display: inline-grid;
+        place-items: center;
+        min-width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 6px;
+        background: var(--color-bg-raised-hover);
+        color: var(--color-text-tertiary);
+        font: inherit;
+        font-size: 0.75rem;
         font-weight: 700;
       }
 
-      .status-banner {
-        color: rgba(246, 247, 251, 0.8);
+      .account {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
       }
 
-      .error-banner {
-        color: #ffb6bd;
-        border-color: rgba(255, 99, 132, 0.18);
+      .avatar {
+        display: grid;
+        place-items: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-accent-subtle);
+        color: var(--color-accent-text);
+        font-weight: 800;
+        text-decoration: none;
       }
 
-      @media (max-width: 1100px) {
-        .app-header {
-          flex-direction: column;
-          align-items: stretch;
+      .progress {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 2px;
+        overflow: hidden;
+      }
+
+      .progress::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: var(--color-accent-solid);
+        transform-origin: left;
+        animation: progress 1400ms ease-in-out infinite;
+      }
+
+      @keyframes progress {
+        0% {
+          transform: translateX(-100%) scaleX(0.4);
         }
+        100% {
+          transform: translateX(100%) scaleX(0.4);
+        }
+      }
 
-        .header-primary,
-        .header-tools {
-          width: 100%;
+      @media (prefers-reduced-motion: reduce) {
+        .progress::after {
+          animation: pulse 1600ms ease-in-out infinite;
+        }
+      }
+
+      .error-wrap {
+        padding-top: 1rem;
+      }
+
+      .error-wrap .notice {
+        align-items: center;
+      }
+
+      .error-text {
+        flex: 1;
+      }
+
+      .app-footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        padding-block: 1.5rem 2rem;
+        border-top: 1px solid var(--color-separator);
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+
+      @media (max-width: 900px) {
+        .header-inner {
           flex-wrap: wrap;
+          gap: 0.5rem 1rem;
+          padding-block: 0.6rem;
         }
 
         .search-field {
-          flex: 1 1 16rem;
-          width: auto;
+          order: 3;
+          flex-basis: 100%;
+          max-width: none;
+          margin-left: 0;
+        }
+
+        .account {
+          margin-left: auto;
         }
       }
 
-      @media (max-width: 720px) {
-        .account-link,
-        .ghost-action,
-        .primary-action {
-          flex: 1 1 auto;
+      @media (max-width: 560px) {
+        .brand span {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+        }
+
+        .app-nav {
+          order: 4;
+          flex-basis: 100%;
+          justify-content: space-between;
         }
       }
     `

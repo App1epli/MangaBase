@@ -4,386 +4,326 @@ import { RouterLink } from '@angular/router';
 import { MangaEntry } from '../../core/manga-data';
 import { MangaStoreService } from '../../core/manga-store.service';
 import { ReadingService } from '../../core/reading.service';
+import { PosterCardComponent, ratingFor } from '../../shared/poster-card.component';
 
 @Component({
   selector: 'app-dashboard-page',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, PosterCardComponent],
   template: `
-    <section class="dashboard-page">
-      @if (featuredManga(); as featured) {
-        <section class="hero-section">
-          <div class="hero-copy">
-            <p class="eyebrow">Популярное сегодня</p>
-            <h1>{{ featured.title }}</h1>
-            <p class="hero-summary">{{ featured.synopsis }}</p>
+    @if (featured(); as item) {
+      <section class="hero card">
+        <img class="hero-backdrop" [src]="item.image" alt="" aria-hidden="true" />
 
-            <div class="hero-tags">
-              <span>{{ featured.genre.join(' / ') }}</span>
-              <span>{{ featured.author }}</span>
-              <span>{{ featured.chapters }} глав</span>
-              <span>{{ compactViews(featured) }} просмотров</span>
-            </div>
+        <div class="hero-copy">
+          <p class="eyebrow enter">Популярное сегодня</p>
+          <h1 class="enter enter-2" [attr.title]="item.title">
+            <a [routerLink]="['/app/title', item.id]">{{ item.title }}</a>
+          </h1>
+          <p class="hero-synopsis enter enter-2">{{ item.synopsis }}</p>
 
-            <div class="hero-actions">
-              <a routerLink="/app/catalog" class="primary-link">Открыть каталог</a>
-              <a [routerLink]="['/app/title', featured.id]" class="secondary-link">Страница тайтла</a>
+          <ul class="hero-meta enter enter-3" aria-label="О тайтле">
+            <li>
+              <svg class="icon star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
+              {{ rating(item) }}
+            </li>
+            <li>{{ item.author }}</li>
+            @if (item.chapters) {
+              <li>{{ item.chapters }} гл.</li>
+            }
+            @for (genre of item.genre.slice(0, 3); track genre) {
+              <li>{{ genre }}</li>
+            }
+          </ul>
+
+          <div class="hero-actions enter enter-3">
+            <a class="btn btn-accent" [routerLink]="['/app/title', item.id]">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 21.5V5.5" /></svg>
+              Начать читать
+            </a>
+            <a class="btn" routerLink="/app/catalog">Весь каталог</a>
+          </div>
+        </div>
+
+        <a class="hero-cover" [routerLink]="['/app/title', item.id]" tabindex="-1" aria-hidden="true">
+          <img class="content-image" [src]="item.image" alt="" />
+        </a>
+      </section>
+
+      @if (history().length) {
+        <section class="block" aria-labelledby="continue-title">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Ваша история</p>
+              <h2 id="continue-title">Продолжить чтение</h2>
             </div>
           </div>
 
-          <a class="hero-visual" [routerLink]="['/app/title', featured.id]">
-            <img class="content-image" [src]="featured.image" [alt]="featured.title" loading="eager" />
+          <div class="continue-row">
+            @for (entry of history(); track entry.mangaId) {
+              <article class="continue-card">
+                <a class="continue-link" [routerLink]="['/read', entry.mangaId, entry.chapterId]">
+                  @if (entry.image) {
+                    <img class="content-image" [src]="entry.image" alt="" loading="lazy" />
+                  } @else {
+                    <span class="continue-placeholder" aria-hidden="true">{{ entry.title.charAt(0) }}</span>
+                  }
+                  <div class="continue-copy">
+                    <strong>{{ entry.title }}</strong>
+                    <span>{{ entry.chapterName }}</span>
+                    <div class="continue-progress" aria-hidden="true">
+                      <span [style.width.%]="(entry.page / entry.totalPages) * 100"></span>
+                    </div>
+                    <small class="tabular">Стр. {{ entry.page }} из {{ entry.totalPages }}</small>
+                  </div>
+                </a>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-icon remove"
+                  [attr.aria-label]="'Убрать «' + entry.title + '» из истории'"
+                  (click)="reading.removeFromHistory(entry.mangaId)"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </article>
+            }
+          </div>
+        </section>
+      }
 
-            <div class="hero-overlay">
-              <span>{{ featured.updated }}</span>
-              <strong>{{ featured.latestChapter }}</strong>
-              <small>Рейтинг {{ ratingFor(featured) }}</small>
-            </div>
+      <section class="block" aria-labelledby="popular-title">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">В тренде</p>
+            <h2 id="popular-title">Популярное сейчас</h2>
+          </div>
+          <a class="btn btn-ghost btn-sm" routerLink="/app/catalog">
+            Смотреть всё
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
           </a>
+        </div>
+        <div class="shelf">
+          @for (item of popular(); track item.id) {
+            <app-poster-card [item]="item" />
+          }
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="new-title">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Свежее</p>
+            <h2 id="new-title">Новинки</h2>
+          </div>
+        </div>
+        <div class="shelf">
+          @for (item of newest(); track item.id) {
+            <app-poster-card [item]="item" />
+          }
+        </div>
+      </section>
+
+      <div class="split block">
+        <section class="card panel" aria-labelledby="updates-title">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Обновления</p>
+              <h2 id="updates-title">Длинные серии</h2>
+            </div>
+          </div>
+          <ul class="update-list">
+            @for (item of longReads(); track item.id) {
+              <li>
+                <a class="update-row" [routerLink]="['/app/title', item.id]">
+                  <img class="content-image" [src]="item.image" alt="" loading="lazy" />
+                  <div>
+                    <strong>{{ item.title }}</strong>
+                    <span>{{ item.genre[0] ?? 'Манга' }} · {{ item.year }}</span>
+                  </div>
+                  <span class="update-chapter">{{ item.latestChapter }}</span>
+                </a>
+              </li>
+            }
+          </ul>
         </section>
 
-        @if (history().length) {
-          <section class="content-section continue-section">
+        <aside class="side">
+          <section class="card panel" aria-labelledby="top-title">
             <div class="section-head">
               <div>
-                <p class="eyebrow">Ваша история</p>
-                <h2>Продолжить чтение</h2>
+                <p class="eyebrow">Рейтинг</p>
+                <h2 id="top-title">Топ-5</h2>
               </div>
             </div>
-
-            <div class="continue-row">
-              @for (entry of history(); track entry.mangaId) {
-                <article class="continue-card">
-                  <a class="continue-link pressable" [routerLink]="['/read', entry.mangaId, entry.chapterId]">
-                    @if (entry.image) {
-                      <img class="content-image" [src]="entry.image" [alt]="" loading="lazy" />
-                    } @else {
-                      <span class="continue-placeholder" aria-hidden="true">{{ entry.title.charAt(0) }}</span>
-                    }
-                    <div class="continue-copy">
-                      <strong>{{ entry.title }}</strong>
-                      <span>{{ entry.chapterName }}</span>
-                      <div class="continue-progress" aria-hidden="true">
-                        <span [style.width.%]="(entry.page / entry.totalPages) * 100"></span>
-                      </div>
-                      <small>Стр. {{ entry.page }} из {{ entry.totalPages }}</small>
+            <ol class="ranking">
+              @for (item of popular().slice(0, 5); track item.id; let index = $index) {
+                <li>
+                  <a class="ranking-row" [routerLink]="['/app/title', item.id]">
+                    <span class="rank tabular" aria-hidden="true">{{ index + 1 }}</span>
+                    <div>
+                      <strong>{{ item.title }}</strong>
+                      <span class="tabular">{{ compact(item.popularity) }} в закладках</span>
                     </div>
+                    <span class="score tabular">{{ rating(item) }}</span>
                   </a>
-                  <button
-                    type="button"
-                    class="continue-remove pressable"
-                    [attr.aria-label]="'Убрать «' + entry.title + '» из истории'"
-                    (click)="reading.removeFromHistory(entry.mangaId)"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                  </button>
-                </article>
+                </li>
+              }
+            </ol>
+          </section>
+
+          <section class="card panel" aria-labelledby="genres-title">
+            <div class="section-head">
+              <div>
+                <p class="eyebrow">Жанры</p>
+                <h2 id="genres-title">Что почитать</h2>
+              </div>
+            </div>
+            <div class="genre-cloud">
+              @for (genre of topGenres(); track genre) {
+                <a class="chip" routerLink="/app/catalog" [queryParams]="{ genre }">{{ genre }}</a>
               }
             </div>
           </section>
-        }
-
-        <section class="poster-track">
-          @for (item of spotlightShelf(); track item.id) {
-            <a class="poster-card compact card-link" [routerLink]="['/app/title', item.id]">
-              <div class="poster-frame">
-                <img class="content-image" [src]="item.image" [alt]="item.title" loading="lazy" />
-                <span class="rating-badge">&#9733; {{ ratingFor(item) }}</span>
-              </div>
-              <p class="poster-meta">{{ item.year }} · {{ firstGenre(item) }}</p>
-              <h3>{{ item.title }}</h3>
-            </a>
+        </aside>
+      </div>
+    } @else if (store.isLoading() || !store.loadedOnce()) {
+      <div class="loading" aria-hidden="true">
+        <div class="skeleton hero-skeleton"></div>
+        <div class="shelf">
+          @for (i of placeholders; track i) {
+            <div class="skeleton poster-skeleton"></div>
           }
-        </section>
-
-        <section class="content-layout">
-          <div class="content-main">
-            <section class="content-section">
-              <div class="section-head">
-                <div>
-                  <p class="eyebrow">Подборка дня</p>
-                  <h2>Горячие новинки</h2>
-                </div>
-                <a routerLink="/app/catalog">Смотреть всё</a>
-              </div>
-
-              <div class="poster-row">
-                @for (item of hotReleases(); track item.id) {
-                  <a class="poster-card card-link" [routerLink]="['/app/title', item.id]">
-                    <div class="poster-frame">
-                      <img class="content-image" [src]="item.image" [alt]="item.title" loading="lazy" />
-                      <span class="rating-badge">&#9733; {{ ratingFor(item) }}</span>
-                    </div>
-                    <p class="poster-meta">{{ item.year }} · {{ firstGenre(item) }}</p>
-                    <h3>{{ item.title }}</h3>
-                  </a>
-                }
-              </div>
-            </section>
-
-            <section class="content-section">
-              <div class="section-head">
-                <div>
-                  <p class="eyebrow">Сильные позиции</p>
-                  <h2>Популярное сейчас</h2>
-                </div>
-                <a routerLink="/app/profile">Мои подборки</a>
-              </div>
-
-              <div class="poster-row">
-                @for (item of popularShelf(); track item.id) {
-                  <a class="poster-card card-link" [routerLink]="['/app/title', item.id]">
-                    <div class="poster-frame">
-                      <img class="content-image" [src]="item.image" [alt]="item.title" loading="lazy" />
-                      <span class="rating-badge">&#9733; {{ ratingFor(item) }}</span>
-                    </div>
-                    <p class="poster-meta">{{ item.year }} · {{ firstGenre(item) }}</p>
-                    <h3>{{ item.title }}</h3>
-                  </a>
-                }
-              </div>
-            </section>
-
-            <section class="updates-section">
-              <div class="section-head">
-                <div>
-                  <p class="eyebrow">Обновления</p>
-                  <h2>Свежие главы</h2>
-                </div>
-              </div>
-
-              <div class="updates-grid">
-                @for (item of updateFeed(); track item.id) {
-                  <a class="update-card card-link" [routerLink]="['/app/title', item.id]">
-                    <img class="content-image" [src]="item.image" [alt]="item.title" loading="lazy" />
-                    <div class="update-copy">
-                      <p>{{ firstGenre(item) }} · {{ item.year }}</p>
-                      <h3>{{ item.title }}</h3>
-                      <span>{{ item.latestChapter }}</span>
-                    </div>
-                  </a>
-                }
-              </div>
-            </section>
-          </div>
-
-          <aside class="content-side">
-            <section class="side-card">
-              <div class="section-head compact-head">
-                <div>
-                  <p class="eyebrow">Топ за неделю</p>
-                  <h2>Рейтинг тайтлов</h2>
-                </div>
-              </div>
-
-              <div class="ranking-list">
-                @for (item of topTitles(); track item.id; let index = $index) {
-                  <a class="ranking-link" [routerLink]="['/app/title', item.id]">
-                    <span>{{ index + 1 }}</span>
-                    <div>
-                      <strong>{{ item.title }}</strong>
-                      <small>{{ compactViews(item) }} просмотров</small>
-                    </div>
-                    <em>{{ ratingFor(item) }}</em>
-                  </a>
-                }
-              </div>
-            </section>
-
-            <section class="side-card">
-              <div class="section-head compact-head">
-                <div>
-                  <p class="eyebrow">Коллекции</p>
-                  <h2>Что почитать дальше</h2>
-                </div>
-              </div>
-
-              <div class="genre-cloud">
-                @for (genre of collectionGenres(); track genre) {
-                  <a [routerLink]="['/app/catalog']" [queryParams]="{ genre }">{{ genre }}</a>
-                }
-              </div>
-
-              <div class="mini-stack">
-                @for (item of recommendations(); track item.id) {
-                  <a class="mini-link" [routerLink]="['/app/title', item.id]">
-                    <strong>{{ item.title }}</strong>
-                    <small>{{ firstGenre(item) }} · {{ item.year }}</small>
-                  </a>
-                }
-              </div>
-            </section>
-          </aside>
-        </section>
-      } @else {
-        <section class="empty-state">
-          <p class="eyebrow">Каталог пуст</p>
-          <h2>Обложки и подборки появятся после загрузки API</h2>
-          <p>
-            Как только MangaHook ответит через прокси, эта страница превратится в полноценную
-            витрину с постерами, рейтингами и полками.
-          </p>
-        </section>
-      }
-    </section>
+        </div>
+      </div>
+      <p class="sr-only" role="status">Загружаем главную страницу…</p>
+    } @else {
+      <section class="card empty">
+        <h1>Каталог пока пуст</h1>
+        <p>Не удалось получить список манги. Нажмите «Повторить» в сообщении выше или обновите страницу.</p>
+        <button type="button" class="btn btn-accent" (click)="store.retryCatalog()">Повторить</button>
+      </section>
+    }
   `,
   styles: [
     `
-      .dashboard-page {
+      :host {
         display: grid;
-        gap: 1.35rem;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 3rem;
       }
 
-      .hero-section,
-      .content-section,
-      .updates-section,
-      .side-card,
-      .empty-state {
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(18, 20, 25, 0.9);
-        box-shadow: 0 24px 56px rgba(0, 0, 0, 0.28);
-      }
-
-      .hero-section {
+      /* Hero */
+      .hero {
+        position: relative;
         display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(280px, 420px);
-        gap: 1.25rem;
-        padding: 1.4rem;
-        border-radius: 30px;
-        background:
-          radial-gradient(circle at left top, rgba(79, 140, 255, 0.2), transparent 36%),
-          linear-gradient(180deg, rgba(19, 21, 27, 0.98), rgba(13, 14, 18, 0.96));
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 2.5rem;
+        padding: clamp(1.5rem, 4vw, 3rem);
+        overflow: hidden;
+        isolation: isolate;
       }
 
-      .eyebrow {
-        margin: 0 0 0.45rem;
-        font-size: 0.8rem;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(246, 247, 251, 0.56);
+      .hero-backdrop {
+        position: absolute;
+        inset: -10%;
+        z-index: -2;
+        width: 120%;
+        height: 120%;
+        object-fit: cover;
+        filter: blur(48px) saturate(130%);
+        opacity: 0.45;
+      }
+
+      .hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background: linear-gradient(in oklab 90deg, var(--color-bg-surface) 35%, rgb(19 16 14 / 0.55));
       }
 
       .hero-copy {
         display: grid;
-        align-content: center;
         gap: 1rem;
+        max-width: 40rem;
       }
 
-      .hero-copy h1,
-      .content-section h2,
-      .updates-section h2,
-      .side-card h2,
-      .empty-state h2 {
-        margin: 0;
-      }
-
-      .hero-copy h1 {
-        font-size: clamp(2.4rem, 5vw, 4.6rem);
-        line-height: 0.92;
-      }
-
-      .hero-summary,
-      .empty-state p {
-        margin: 0;
-        max-width: 44rem;
-        color: rgba(246, 247, 251, 0.72);
-        line-height: 1.7;
-      }
-
-      .hero-tags,
-      .hero-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-      }
-
-      .hero-tags span,
-      .genre-cloud a {
-        padding: 0.7rem 0.9rem;
-        border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(255, 255, 255, 0.05);
-        font-weight: 700;
-      }
-
-      .primary-link,
-      .secondary-link,
-      .section-head a {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 3rem;
-        padding: 0 1.2rem;
-        border-radius: 999px;
-        text-decoration: none;
-        font-weight: 700;
-      }
-
-      .primary-link {
-        background: var(--accent-gradient);
-        color: #ffffff;
-        box-shadow: var(--shadow-accent);
-      }
-
-      .secondary-link,
-      .section-head a {
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        background: rgba(255, 255, 255, 0.04);
-        color: #ffffff;
-      }
-
-      .hero-visual {
-        position: relative;
+      h1 {
+        font-size: clamp(1.75rem, 3.4vw, 2.75rem);
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
         overflow: hidden;
-        border-radius: 24px;
-        min-height: 30rem;
+      }
+
+      h1 a {
         color: inherit;
         text-decoration: none;
       }
 
-      .hero-visual img {
+      .hero-synopsis {
+        color: var(--color-text-secondary);
+        line-height: 1.65;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .hero-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 1rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        color: var(--color-text-tertiary);
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      .hero-meta li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+      }
+
+      .hero-meta li:first-child {
+        color: var(--color-text-primary);
+        font-weight: 800;
+      }
+
+      .star {
+        fill: var(--color-accent-solid);
+        stroke: none;
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+        margin-top: 0.5rem;
+      }
+
+      .hero-cover {
+        width: clamp(11rem, 20vw, 15rem);
+        border-radius: var(--radius-lg);
+        box-shadow: 0 24px 48px rgb(0 0 0 / 0.5);
+      }
+
+      .hero-cover img {
         width: 100%;
-        height: 100%;
+        aspect-ratio: 5 / 7;
         object-fit: cover;
+        border-radius: inherit;
       }
 
-      .hero-visual::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background:
-          linear-gradient(180deg, rgba(13, 14, 18, 0.12), rgba(13, 14, 18, 0.8)),
-          linear-gradient(0deg, rgba(13, 14, 18, 0.55), transparent 40%);
-      }
-
-      .hero-overlay {
-        position: absolute;
-        left: 1rem;
-        right: 1rem;
-        bottom: 1rem;
-        z-index: 1;
-        display: grid;
-        gap: 0.25rem;
-        padding: 1rem;
-        border-radius: 18px;
-        background: rgba(11, 12, 15, 0.68);
-        backdrop-filter: blur(12px);
-      }
-
-      .hero-overlay span,
-      .hero-overlay small {
-        color: rgba(246, 247, 251, 0.66);
-      }
-
-      .hero-overlay strong {
-        font-size: 1.15rem;
-      }
-
+      /* Continue reading */
       .continue-row {
         display: grid;
         grid-auto-flow: column;
-        grid-auto-columns: minmax(18rem, 22rem);
+        grid-auto-columns: minmax(17rem, 21rem);
         gap: 0.85rem;
         overflow-x: auto;
         overscroll-behavior-x: contain;
@@ -398,38 +338,42 @@ import { ReadingService } from '../../core/reading.service';
         display: flex;
         gap: 0.85rem;
         height: 100%;
-        padding: 0.75rem;
+        padding: 0.6rem;
         border: 1px solid transparent;
-        border-radius: 20px;
-        background: var(--surface-raised);
+        border-radius: var(--radius-lg);
+        background: var(--color-bg-surface);
         box-shadow: var(--shadow-border);
         color: inherit;
         text-decoration: none;
+        transition-property: background-color, box-shadow;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: ease-out;
       }
 
       .continue-link img,
       .continue-placeholder {
-        width: 4.25rem;
-        height: 5.75rem;
+        width: 3.75rem;
+        aspect-ratio: 5 / 7;
         flex-shrink: 0;
-        border-radius: 12px;
+        border-radius: var(--radius-sm);
         object-fit: cover;
       }
 
       .continue-placeholder {
         display: grid;
         place-items: center;
-        background: var(--accent-soft);
-        font-size: 1.5rem;
+        background: var(--color-accent-subtle);
+        color: var(--color-accent-text);
+        font-size: 1.25rem;
         font-weight: 800;
       }
 
       .continue-copy {
         display: grid;
         align-content: center;
-        gap: 0.3rem;
+        gap: 0.25rem;
         min-width: 0;
-        padding-inline-end: 2rem;
+        padding-inline-end: 2.25rem;
       }
 
       .continue-copy strong,
@@ -441,301 +385,204 @@ import { ReadingService } from '../../core/reading.service';
 
       .continue-copy span,
       .continue-copy small {
-        color: var(--text-muted);
-      }
-
-      .continue-copy small {
-        font-variant-numeric: tabular-nums;
+        color: var(--color-text-tertiary);
+        font-size: 0.85rem;
       }
 
       .continue-progress {
-        height: 4px;
-        border-radius: 999px;
-        background: var(--line-strong);
+        height: 3px;
+        margin-top: 0.2rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-border);
         overflow: hidden;
       }
 
       .continue-progress span {
         display: block;
         height: 100%;
-        background: var(--accent);
+        background: var(--color-accent-solid);
       }
 
-      .continue-remove {
+      .remove {
         position: absolute;
-        top: 0.5rem;
-        right: 0.5rem;
-        display: grid;
-        place-items: center;
+        top: 0.3rem;
+        right: 0.3rem;
         width: 2.25rem;
-        height: 2.25rem;
-        border: 0;
-        border-radius: 999px;
-        background: transparent;
-        color: var(--text-muted);
-      }
-
-      .continue-remove svg {
-        width: 1rem;
-        height: 1rem;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 2;
-        stroke-linecap: round;
+        min-height: 2.25rem;
       }
 
       @media (hover: hover) {
         .continue-link:hover {
-          background: var(--surface-raised-hover);
+          background: var(--color-bg-raised);
           box-shadow: var(--shadow-border-hover);
         }
-
-        .continue-remove:hover {
-          background: var(--surface-raised-hover);
-          color: var(--text-main);
-        }
       }
 
-      .poster-track,
-      .poster-row {
+      /* Lower split */
+      .split {
         display: grid;
-        grid-auto-flow: column;
-        grid-auto-columns: minmax(150px, 190px);
-        gap: 1rem;
-        max-width: 100%;
-        overflow-x: auto;
-        overflow-y: hidden;
-      }
-
-      .poster-track {
-        padding-bottom: 0.35rem;
-      }
-
-      .poster-track::-webkit-scrollbar,
-      .poster-row::-webkit-scrollbar {
-        display: none;
-      }
-
-      .poster-card {
-        min-width: 0;
-      }
-
-      .card-link,
-      .mini-link,
-      .ranking-link,
-      .genre-cloud a {
-        color: inherit;
-        text-decoration: none;
-      }
-
-      .poster-card h3,
-      .update-copy h3 {
-        margin: 0.35rem 0 0;
-        font-family: 'Manrope', sans-serif;
-        font-size: 1.1rem;
-        line-height: 1.25;
-      }
-
-      .poster-card.compact h3 {
-        font-size: 1rem;
-      }
-
-      .poster-frame {
-        position: relative;
-        overflow: hidden;
-        aspect-ratio: 0.72;
-        border-radius: 22px;
-        margin-bottom: 0.8rem;
-        background: rgba(255, 255, 255, 0.04);
-      }
-
-      .poster-frame img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        transition: transform 250ms var(--ease-out);
-      }
-
-      @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-        .poster-card:hover .poster-frame img {
-          transform: scale(1.03);
-        }
-      }
-
-      .poster-frame::after {
-        content: '';
-        position: absolute;
-        inset: auto 0 0;
-        height: 40%;
-        background: linear-gradient(180deg, transparent, rgba(9, 10, 12, 0.78));
-      }
-
-      .rating-badge {
-        position: absolute;
-        right: 0.75rem;
-        bottom: 0.75rem;
-        z-index: 1;
-        padding: 0.45rem 0.7rem;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.18);
-        backdrop-filter: blur(10px);
-        font-size: 0.92rem;
-        font-weight: 800;
-      }
-
-      .poster-meta,
-      .update-copy p,
-      .update-copy span,
-      .ranking-link small,
-      .mini-link small {
-        margin: 0;
-        color: rgba(246, 247, 251, 0.58);
-      }
-
-      .content-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 320px;
+        grid-template-columns: minmax(0, 1fr) 22rem;
         gap: 1.25rem;
         align-items: start;
       }
 
-      .content-main,
-      .content-side {
+      .side {
         display: grid;
         gap: 1.25rem;
+      }
+
+      .panel {
+        padding: 1.25rem;
+      }
+
+      .update-list,
+      .ranking {
+        display: grid;
+        gap: 0.25rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .update-row,
+      .ranking-row {
+        display: grid;
+        align-items: center;
+        gap: 0.85rem;
+        padding: 0.5rem;
+        border-radius: var(--radius-md);
+        color: inherit;
+        text-decoration: none;
+        transition-property: background-color;
+        transition-duration: var(--duration-fast);
+        transition-timing-function: ease-out;
+      }
+
+      .update-row {
+        grid-template-columns: 3rem minmax(0, 1fr) auto;
+      }
+
+      .update-row img {
+        width: 3rem;
+        aspect-ratio: 5 / 7;
+        object-fit: cover;
+        border-radius: var(--radius-sm);
+      }
+
+      .update-row div,
+      .ranking-row div {
+        display: grid;
+        gap: 0.1rem;
         min-width: 0;
       }
 
-      .content-side {
-        position: relative;
-        z-index: 2;
-      }
-
-      .content-section,
-      .updates-section,
-      .side-card,
-      .empty-state {
-        padding: 1.25rem;
-        border-radius: 26px;
+      .update-row strong,
+      .ranking-row strong {
         overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
-      .side-card {
-        position: relative;
-        z-index: 2;
-        background: rgb(18 20 25 / 0.98);
+      .update-row span,
+      .ranking-row span {
+        color: var(--color-text-tertiary);
+        font-size: 0.85rem;
       }
 
-      .section-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        margin-bottom: 1rem;
+      .update-chapter {
+        white-space: nowrap;
       }
 
-      .section-head h2 {
-        font-size: clamp(1.4rem, 2vw, 1.9rem);
+      .ranking-row {
+        grid-template-columns: 2rem minmax(0, 1fr) auto;
       }
 
-      .compact-head {
-        margin-bottom: 1.2rem;
-      }
-
-      .updates-grid,
-      .mini-stack,
-      .ranking-list {
-        display: grid;
-        gap: 0.9rem;
-      }
-
-      .update-card,
-      .mini-link,
-      .ranking-link {
-        display: flex;
-        align-items: center;
-        gap: 0.85rem;
-        padding: 0.8rem;
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-      }
-
-      .update-card img {
-        width: 4.5rem;
-        height: 6rem;
-        object-fit: cover;
-        border-radius: 14px;
-      }
-
-      .update-copy {
-        display: grid;
-        gap: 0.25rem;
-      }
-
-      .ranking-link {
-        display: grid;
-        grid-template-columns: 2.2rem minmax(0, 1fr) auto;
-      }
-
-      .ranking-link span {
+      .rank {
         display: grid;
         place-items: center;
-        width: 2.2rem;
-        height: 2.2rem;
-        border-radius: 999px;
-        background: rgba(79, 140, 255, 0.18);
-        color: #ffffff;
+        width: 2rem;
+        height: 2rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-bg-raised);
+        color: var(--color-text-secondary) !important;
         font-weight: 800;
       }
 
-      .ranking-link strong,
-      .mini-link strong {
-        display: block;
+      li:first-child .rank {
+        background: var(--color-accent-subtle);
+        color: var(--color-accent-text) !important;
       }
 
-      .ranking-link em {
-        font-style: normal;
-        color: #ffffff;
+      .score {
+        color: var(--color-text-primary) !important;
         font-weight: 800;
+      }
+
+      @media (hover: hover) {
+        .update-row:hover,
+        .ranking-row:hover {
+          background: var(--color-bg-raised);
+        }
       }
 
       .genre-cloud {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      /* States */
+      .loading {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
-        gap: 0.65rem;
-        margin-bottom: 1rem;
+        gap: 3rem;
       }
 
-      .empty-state {
-        min-height: 16rem;
-        align-content: center;
+      .hero-skeleton {
+        height: clamp(18rem, 32vw, 24rem);
+        border-radius: var(--radius-xl);
       }
 
-      @media (max-width: 1100px) {
-        .hero-section,
-        .content-layout {
+      .poster-skeleton {
+        aspect-ratio: 5 / 7;
+      }
+
+      .empty {
+        display: grid;
+        justify-items: start;
+        gap: 1rem;
+        padding: 2.5rem;
+      }
+
+      .empty h1 {
+        font-size: 1.6rem;
+      }
+
+      .empty p {
+        max-width: 36rem;
+        color: var(--color-text-secondary);
+      }
+
+      @media (max-width: 1024px) {
+        .split {
           grid-template-columns: 1fr;
-        }
-
-        .hero-visual {
-          min-height: 24rem;
         }
       }
 
       @media (max-width: 720px) {
-        .hero-copy h1 {
-          font-size: 2.45rem;
+        :host {
+          gap: 2.25rem;
         }
 
-        .section-head {
-          flex-direction: column;
-          align-items: flex-start;
+        .hero {
+          grid-template-columns: 1fr;
         }
 
-        .poster-track,
-        .poster-row {
-          grid-auto-columns: minmax(138px, 156px);
+        .hero-cover {
+          display: none;
+        }
+
+        .hero::before {
+          background: linear-gradient(in oklab 180deg, rgb(19 16 14 / 0.6), var(--color-bg-surface) 70%);
         }
       }
     `
@@ -743,34 +590,31 @@ import { ReadingService } from '../../core/reading.service';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DashboardPageComponent {
-  private readonly store = inject(MangaStoreService);
+  readonly store = inject(MangaStoreService);
   readonly reading = inject(ReadingService);
   readonly history = this.reading.history;
+  readonly placeholders = [1, 2, 3, 4, 5, 6, 7];
+
   private readonly compactFormatter = new Intl.NumberFormat('ru-RU', {
     notation: 'compact',
     maximumFractionDigits: 1
   });
 
-  readonly featuredManga = computed(() => this.store.popularNow() ?? this.store.lastManga());
-  readonly spotlightShelf = computed(() => this.store.mangaLibrary().slice(0, 9));
-  readonly hotReleases = computed(() =>
+  readonly featured = computed(() => this.store.popularNow() ?? this.store.lastManga());
+  readonly popular = computed(() =>
+    [...this.store.mangaLibrary()].sort((left, right) => right.popularity - left.popularity).slice(0, 12)
+  );
+  readonly newest = computed(() =>
     [...this.store.mangaLibrary()]
       .sort((left, right) => right.year - left.year || right.popularity - left.popularity)
-      .slice(0, 8)
+      .slice(0, 12)
   );
-  readonly popularShelf = computed(() =>
-    [...this.store.mangaLibrary()].sort((left, right) => right.popularity - left.popularity).slice(0, 8)
-  );
-  readonly updateFeed = computed(() =>
+  readonly longReads = computed(() =>
     [...this.store.mangaLibrary()]
       .sort((left, right) => right.chapters - left.chapters || right.popularity - left.popularity)
-      .slice(0, 5)
+      .slice(0, 6)
   );
-  readonly topTitles = computed(() =>
-    [...this.store.mangaLibrary()].sort((left, right) => right.popularity - left.popularity).slice(0, 5)
-  );
-  readonly recommendations = computed(() => this.store.recommendations());
-  readonly collectionGenres = computed(() => {
+  readonly topGenres = computed(() => {
     const frequency = new Map<string, number>();
 
     for (const item of this.store.mangaLibrary()) {
@@ -782,19 +626,14 @@ export class DashboardPageComponent {
     return [...frequency.entries()]
       .sort((left, right) => right[1] - left[1])
       .map(([genre]) => genre)
-      .slice(0, 8);
+      .slice(0, 12);
   });
 
-  firstGenre(item: MangaEntry): string {
-    return item.genre[0] ?? 'Тайтл';
+  rating(item: MangaEntry): string {
+    return ratingFor(item);
   }
 
-  ratingFor(item: MangaEntry): string {
-    const score = Math.min(9.9, 6.2 + Math.log10(Math.max(item.popularity, 1)) * 0.62);
-    return score.toFixed(1);
-  }
-
-  compactViews(item: MangaEntry): string {
-    return this.compactFormatter.format(item.popularity || 0);
+  compact(value: number): string {
+    return this.compactFormatter.format(value || 0);
   }
 }

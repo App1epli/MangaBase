@@ -1,4 +1,4 @@
-const { Readable } = require("stream")
+const { Readable, pipeline } = require("stream")
 
 const isAllowedHost = (hostname = "") =>
     hostname === "uploads.mangadex.org" || hostname.endsWith(".mangadex.network")
@@ -7,6 +7,34 @@ const sendJson = (res, status, body) => {
     res.statusCode = status
     res.setHeader("Content-Type", "application/json; charset=utf-8")
     res.end(JSON.stringify(body))
+}
+
+const fetchOnce = async (target) => {
+    const controller = new AbortController()
+    const headerTimeout = setTimeout(() => controller.abort(), 12000)
+
+    try {
+        return await fetch(target, {
+            headers: { "User-Agent": "mangahook-local/1.0" },
+            signal: controller.signal
+        })
+    } finally {
+        clearTimeout(headerTimeout)
+    }
+}
+
+const fetchImage = async (target) => {
+    try {
+        const response = await fetchOnce(target)
+
+        if (response.status < 500) {
+            return response
+        }
+    } catch {
+        // retried below
+    }
+
+    return fetchOnce(target)
 }
 
 const streamImage = async (rawUrl, res) => {
@@ -23,10 +51,7 @@ const streamImage = async (rawUrl, res) => {
     }
 
     try {
-        const upstream = await fetch(target, {
-            headers: { "User-Agent": "mangahook-local/1.0" },
-            signal: AbortSignal.timeout(20000)
-        })
+        const upstream = await fetchImage(target)
 
         if (!upstream.ok || !upstream.body) {
             const status = upstream.status || 502
@@ -36,9 +61,20 @@ const streamImage = async (rawUrl, res) => {
         res.statusCode = 200
         res.setHeader("Content-Type", upstream.headers.get("content-type") || "image/jpeg")
         res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800, immutable")
-        Readable.fromWeb(upstream.body).pipe(res)
+        const body = Readable.fromWeb(upstream.body)
+        body.on("error", () => res.destroy())
+
+        pipeline(body, res, (error) => {
+            if (error && !res.headersSent) {
+                sendJson(res, 502, { state: 502, message: "Could not load image" })
+            } else if (error) {
+                res.destroy()
+            }
+        })
     } catch (error) {
-        sendJson(res, 502, { state: 502, message: "Could not load image", details: error.message })
+        if (!res.headersSent) {
+            sendJson(res, 502, { state: 502, message: "Could not load image", details: error.message })
+        }
     }
 }
 
